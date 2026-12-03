@@ -1,5 +1,6 @@
 (() => {
   const api = window.joko;
+  const t = (k, v) => (window.jokoI18n ? window.jokoI18n.t(k, v) : k);
 
   // Global button click sound effect
   const clickAudioBase = new Audio('../Effect/matthewvakaliuk73627-mouse-click-290204.mp3');
@@ -1270,9 +1271,9 @@
   });
 
   function renderSrtTable() {
-    srtCueCount.textContent = `(${srtCues.length} ឃ្លា)`;
+    srtCueCount.textContent = t('cueCount', { n: srtCues.length });
     if (!srtCues.length) {
-      srtTableBody.innerHTML = `<tr class="srt-empty-row"><td colspan="5">ចុច <b>បម្លែងអក្សរ</b> ដើម្បីទាញ SRT ពី Clipboard ឬកែសម្រួលឃ្លា</td></tr>`;
+      srtTableBody.innerHTML = `<tr class="srt-empty-row"><td colspan="5">${t('srtEmptyHtml')}</td></tr>`;
       updateLiveSubtitleOverlay();
       return;
     }
@@ -1312,7 +1313,7 @@
       ROLE_OPTIONS.forEach((opt) => {
         const o = document.createElement('option');
         o.value = opt.value;
-        o.textContent = opt.label;
+        o.textContent = t(`role_${opt.value}`) || opt.label;
         if (opt.value === cue.role) o.selected = true;
         sel.appendChild(o);
       });
@@ -1338,13 +1339,13 @@
 
       const tdStatus = document.createElement('td');
       const badgeCls = cue.status === 'done' ? 'done' : cue.status === 'busy' ? 'busy' : cue.status === 'err' ? 'err' : '';
-      const badgeText = cue.status === 'done' ? '✓ Done' : cue.status === 'busy' ? '...' : cue.status === 'err' ? 'Error' : 'រង់ចាំ';
+      const badgeText = cue.status === 'done' ? t('statusDone') : cue.status === 'busy' ? '...' : cue.status === 'err' ? t('statusError') : t('statusPending');
       const isPlaying = activePlayingCueIdx === idx && !cueAudioPlayer.paused;
       tdStatus.innerHTML = `
         <div class="srt-status-cell">
-          <button class="srt-icon-btn btn-cue-regen" title="បំលែងសំឡេងឃ្លានេះឡើងវិញ">↻</button>
+          <button class="srt-icon-btn btn-cue-regen" title="${t('cueRegenTitle')}">↻</button>
           <span class="srt-badge ${badgeCls}">${badgeText}</span>
-          <button class="srt-icon-btn btn-cue-play ${isPlaying ? 'playing' : ''}" title="ស្តាប់សំឡេងឃ្លានេះ">${isPlaying ? '⏸' : '▶'}</button>
+          <button class="srt-icon-btn btn-cue-play ${isPlaying ? 'playing' : ''}" title="${t('cuePlayTitle')}">${isPlaying ? '⏸' : '▶'}</button>
         </div>
       `;
       tdStatus.querySelector('.btn-cue-regen').addEventListener('click', () => synthAndUpdateCue(idx, false));
@@ -1457,6 +1458,10 @@
   });
 
   syncEditorUiAndPreview();
+
+  window.addEventListener('joko:langchange', () => {
+    renderSrtTable();
+  });
 
   // ================= VERSION & SILENT AUTO-UPDATER =================
   const versionBadge = document.getElementById('versionBadge');
