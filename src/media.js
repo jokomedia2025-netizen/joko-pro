@@ -316,7 +316,12 @@ function buildVideoFilterGraph({ videoEditor, subtitleSrtPath, logoInputIndex, a
       'bottom-left': 'x=18:y=H-h-18',
       'bottom-right': 'x=W-w-18:y=H-h-18',
     };
-    const posExpr = posMap[ed.logo.position] || posMap['top-right'];
+    let posExpr = posMap[ed.logo.position] || posMap['top-right'];
+    if (ed.logo.position === 'custom' && ed.logo.xPct !== null && ed.logo.xPct !== undefined && ed.logo.yPct !== null && ed.logo.yPct !== undefined) {
+      const xp = Math.max(0, Math.min(0.98, Number(ed.logo.xPct) / 100)).toFixed(3);
+      const yp = Math.max(0, Math.min(0.98, Number(ed.logo.yPct) / 100)).toFixed(3);
+      posExpr = `x=min(W-w\\,max(0\\,trunc(W*${xp}))):y=min(H-h\\,max(0\\,trunc(H*${yp})))`;
+    }
     filterParts.push(
       `[${logoInputIndex}:v]format=rgba,colorchannelmixer=aa=${alpha.toFixed(2)},scale=${logoW}:-1[vlogo];` +
       `[${curLabel}][vlogo]overlay=${posExpr}[vlogo_out]`
@@ -337,7 +342,18 @@ function buildVideoFilterGraph({ videoEditor, subtitleSrtPath, logoInputIndex, a
       'bottom-center': 'x=(W-w)/2:y=H-h-16',
       'bottom-right': 'x=W-w-16:y=H-h-16',
     };
-    const posExpr = posMap[ed.ads.position] || posMap['bottom-center'];
+    let posExpr = posMap[ed.ads.position] || posMap['bottom-center'];
+    const yp = Math.max(0, Math.min(0.98, (Number(ed.ads.yPct ?? 82)) / 100)).toFixed(3);
+    if (ed.ads.position === 'scroll-left') {
+      const pxPerSec = Math.max(25, Math.round((Number(ed.ads.speed) || 3) * 55));
+      posExpr = `x='W-mod(t*${pxPerSec}\\,W+w)':y=min(H-h\\,max(0\\,trunc(H*${yp})))`;
+    } else if (ed.ads.position === 'scroll-right') {
+      const pxPerSec = Math.max(25, Math.round((Number(ed.ads.speed) || 3) * 55));
+      posExpr = `x='-w+mod(t*${pxPerSec}\\,W+w)':y=min(H-h\\,max(0\\,trunc(H*${yp})))`;
+    } else if (ed.ads.position === 'custom' && ed.ads.xPct !== null && ed.ads.xPct !== undefined && ed.ads.yPct !== null && ed.ads.yPct !== undefined) {
+      const xp = Math.max(0, Math.min(0.98, Number(ed.ads.xPct) / 100)).toFixed(3);
+      posExpr = `x=min(W-w\\,max(0\\,trunc(W*${xp}))):y=min(H-h\\,max(0\\,trunc(H*${yp})))`;
+    }
     const shortestOpt = adsIsLooping ? ':shortest=1' : '';
     filterParts.push(
       `[${adsInputIndex}:v]format=rgba,colorchannelmixer=aa=${alpha.toFixed(2)},scale=${adsW}:-1[vads];` +

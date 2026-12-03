@@ -1513,11 +1513,24 @@ body {
 
 .preview-ads-media {
   position: absolute;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: grab;
+  user-select: none;
   z-index: 6;
   max-width: 100%;
   object-fit: contain;
   border-radius: 6px;
+}
+
+.preview-ads-media:active,
+.preview-logo-img:active {
+  cursor: grabbing;
+}
+
+.preview-logo-img {
+  pointer-events: auto !important;
+  cursor: grab;
+  user-select: none;
 }
 
 .srt-btn-cyan {
@@ -1822,11 +1835,24 @@ body {
 
 .preview-ads-media {
   position: absolute;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: grab;
+  user-select: none;
   z-index: 6;
   max-width: 100%;
   object-fit: contain;
   border-radius: 6px;
+}
+
+.preview-ads-media:active,
+.preview-logo-img:active {
+  cursor: grabbing;
+}
+
+.preview-logo-img {
+  pointer-events: auto !important;
+  cursor: grab;
+  user-select: none;
 }
 
 .srt-btn-cyan {
@@ -2156,11 +2182,24 @@ body {
 
 .preview-ads-media {
   position: absolute;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: grab;
+  user-select: none;
   z-index: 6;
   max-width: 100%;
   object-fit: contain;
   border-radius: 6px;
+}
+
+.preview-ads-media:active,
+.preview-logo-img:active {
+  cursor: grabbing;
+}
+
+.preview-logo-img {
+  pointer-events: auto !important;
+  cursor: grab;
+  user-select: none;
 }
 
 .srt-btn-cyan {

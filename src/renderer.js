@@ -872,8 +872,10 @@
   const adsPosBtns = document.querySelectorAll('.preset-btn[data-adspos]');
   const edAdsSize = document.getElementById('edAdsSize');
   const edAdsOpacity = document.getElementById('edAdsOpacity');
+  const edAdsSpeed = document.getElementById('edAdsSpeed');
   const valAdsSize = document.getElementById('valAdsSize');
   const valAdsOpacity = document.getElementById('valAdsOpacity');
+  const valAdsSpeed = document.getElementById('valAdsSpeed');
 
   const btnEdLogoEnable = document.getElementById('btnEdLogoEnable');
   const badgeEdLogo = document.getElementById('badgeEdLogo');
@@ -906,8 +908,8 @@
     cropEdges: false,
     blur: { enabled: false, x: 10, y: 76, w: 80, h: 14, strength: 18 },
     blurBoxes: [{ x: 10, y: 76, w: 80, h: 14, strength: 18 }],
-    logo: { enabled: false, path: '', position: 'top-right', size: 18, opacity: 85 },
-    ads: { enabled: false, path: '', isVideo: false, position: 'bottom-center', size: 45, opacity: 95 },
+    logo: { enabled: false, path: '', position: 'top-right', xPct: null, yPct: null, size: 18, opacity: 85 },
+    ads: { enabled: false, path: '', isVideo: false, position: 'bottom-center', xPct: null, yPct: 82, size: 45, opacity: 95, speed: 3 },
     subtitle: { enabled: false, fontSize: 18, bottomPct: 10, color: '#ffffff', bgBox: true },
   });
 
@@ -995,8 +997,10 @@
     setToggleVisual(btnEdAdsEnable, badgeEdAds, videoEditor.ads.enabled);
     edAdsSize.value = videoEditor.ads.size;
     edAdsOpacity.value = videoEditor.ads.opacity;
+    if (edAdsSpeed) edAdsSpeed.value = videoEditor.ads.speed;
     valAdsSize.textContent = `${videoEditor.ads.size}%`;
     valAdsOpacity.textContent = `${videoEditor.ads.opacity}%`;
+    if (valAdsSpeed) valAdsSpeed.textContent = String(videoEditor.ads.speed);
     adsPosBtns.forEach((b) => b.classList.toggle('active', b.dataset.adspos === videoEditor.ads.position));
 
     setToggleVisual(btnEdLogoEnable, badgeEdLogo, videoEditor.logo.enabled);
@@ -1065,6 +1069,21 @@
       const pos = videoEditor.ads.position || 'bottom-center';
       el.style.width = `${videoEditor.ads.size}%`;
       el.style.opacity = String(videoEditor.ads.opacity / 100);
+      if (pos === 'scroll-left' || pos === 'scroll-right') {
+        el.style.top = `${videoEditor.ads.yPct ?? 82}%`;
+        el.style.bottom = 'auto';
+        el.style.right = 'auto';
+        el.style.transform = 'none';
+        return;
+      }
+      if (pos === 'custom' && videoEditor.ads.xPct !== null && videoEditor.ads.yPct !== null) {
+        el.style.left = `${videoEditor.ads.xPct}%`;
+        el.style.top = `${videoEditor.ads.yPct}%`;
+        el.style.right = 'auto';
+        el.style.bottom = 'auto';
+        el.style.transform = 'none';
+        return;
+      }
       el.style.top = pos.startsWith('top') ? '10px' : 'auto';
       el.style.bottom = pos.startsWith('bottom') ? '10px' : 'auto';
       if (pos.endsWith('center')) {
@@ -1097,10 +1116,17 @@
       previewLogoImg.classList.remove('hidden');
       previewLogoImg.style.width = `${videoEditor.logo.size}%`;
       previewLogoImg.style.opacity = String(videoEditor.logo.opacity / 100);
-      previewLogoImg.style.top = videoEditor.logo.position.startsWith('top') ? '10px' : 'auto';
-      previewLogoImg.style.bottom = videoEditor.logo.position.startsWith('bottom') ? '10px' : 'auto';
-      previewLogoImg.style.left = videoEditor.logo.position.endsWith('left') ? '10px' : 'auto';
-      previewLogoImg.style.right = videoEditor.logo.position.endsWith('right') ? '10px' : 'auto';
+      if (videoEditor.logo.position === 'custom' && videoEditor.logo.xPct !== null && videoEditor.logo.yPct !== null) {
+        previewLogoImg.style.left = `${videoEditor.logo.xPct}%`;
+        previewLogoImg.style.top = `${videoEditor.logo.yPct}%`;
+        previewLogoImg.style.right = 'auto';
+        previewLogoImg.style.bottom = 'auto';
+      } else {
+        previewLogoImg.style.top = videoEditor.logo.position.startsWith('top') ? '10px' : 'auto';
+        previewLogoImg.style.bottom = videoEditor.logo.position.startsWith('bottom') ? '10px' : 'auto';
+        previewLogoImg.style.left = videoEditor.logo.position.endsWith('left') ? '10px' : 'auto';
+        previewLogoImg.style.right = videoEditor.logo.position.endsWith('right') ? '10px' : 'auto';
+      }
     } else {
       previewLogoImg.classList.add('hidden');
     }
@@ -1210,6 +1236,9 @@
   adsPosBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       videoEditor.ads.position = btn.dataset.adspos;
+      if (btn.dataset.adspos !== 'scroll-left' && btn.dataset.adspos !== 'scroll-right') {
+        videoEditor.ads.xPct = null;
+      }
       syncEditorUiAndPreview();
     });
   });
@@ -1221,6 +1250,92 @@
     videoEditor.ads.opacity = Number(edAdsOpacity.value);
     syncEditorUiAndPreview();
   });
+  if (edAdsSpeed) {
+    edAdsSpeed.addEventListener('input', () => {
+      videoEditor.ads.speed = Number(edAdsSpeed.value);
+      syncEditorUiAndPreview();
+    });
+  }
+
+  // Live Ads scroll animation loop
+  let adsScrollX = null;
+  let lastAdsAnimTs = performance.now();
+  function stepAdsScroll(ts) {
+    const dt = Math.min(0.1, (ts - lastAdsAnimTs) / 1000);
+    lastAdsAnimTs = ts;
+    const pos = videoEditor.ads.position;
+    if (videoEditor.ads.enabled && videoEditor.ads.path && (pos === 'scroll-left' || pos === 'scroll-right')) {
+      const el = videoEditor.ads.isVideo ? previewAdsVideo : previewAdsImg;
+      const boxW = playerContainer ? playerContainer.clientWidth : 300;
+      const elW = el.clientWidth || (boxW * videoEditor.ads.size) / 100;
+      const pxPerSec = (Number(videoEditor.ads.speed) || 3) * 28;
+      if (adsScrollX === null) {
+        adsScrollX = pos === 'scroll-left' ? boxW : -elW;
+      }
+      if (pos === 'scroll-left') {
+        adsScrollX -= pxPerSec * dt;
+        if (adsScrollX < -elW) adsScrollX = boxW;
+      } else {
+        adsScrollX += pxPerSec * dt;
+        if (adsScrollX > boxW) adsScrollX = -elW;
+      }
+      el.style.left = `${adsScrollX.toFixed(1)}px`;
+    } else {
+      adsScrollX = null;
+    }
+    requestAnimationFrame(stepAdsScroll);
+  }
+  requestAnimationFrame(stepAdsScroll);
+
+  // Mouse drag to move Logo & Ads directly on the 9:16 preview
+  function makePreviewDraggable(el, kind) {
+    if (!el) return;
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !playerContainer) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const containerRect = playerContainer.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      const offsetX = e.clientX - elRect.left;
+      const offsetY = e.clientY - elRect.top;
+
+      const onMove = (mv) => {
+        const maxX = Math.max(1, containerRect.width - elRect.width);
+        const maxY = Math.max(1, containerRect.height - elRect.height);
+        const rawX = Math.max(0, Math.min(maxX, mv.clientX - containerRect.left - offsetX));
+        const rawY = Math.max(0, Math.min(maxY, mv.clientY - containerRect.top - offsetY));
+        const xPct = Number(((rawX / containerRect.width) * 100).toFixed(1));
+        const yPct = Number(((rawY / containerRect.height) * 100).toFixed(1));
+
+        if (kind === 'logo') {
+          videoEditor.logo.position = 'custom';
+          videoEditor.logo.xPct = xPct;
+          videoEditor.logo.yPct = yPct;
+        } else {
+          const isScrolling = videoEditor.ads.position === 'scroll-left' || videoEditor.ads.position === 'scroll-right';
+          videoEditor.ads.yPct = yPct;
+          if (!isScrolling) {
+            videoEditor.ads.position = 'custom';
+            videoEditor.ads.xPct = xPct;
+          }
+        }
+        syncEditorUiAndPreview();
+      };
+
+      const onUp = () => {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      };
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+  }
+  makePreviewDraggable(previewLogoImg, 'logo');
+  makePreviewDraggable(previewAdsImg, 'ads');
+  makePreviewDraggable(previewAdsVideo, 'ads');
 
   btnEdLogoEnable.addEventListener('click', () => {
     videoEditor.logo.enabled = !videoEditor.logo.enabled;
