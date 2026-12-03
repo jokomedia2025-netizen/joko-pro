@@ -1,0 +1,66 @@
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+contextBridge.exposeInMainWorld('joko', {
+  minimize: () => ipcRenderer.invoke('window:minimize'),
+  toggleMaximize: () => ipcRenderer.invoke('window:toggleMaximize'),
+  close: () => ipcRenderer.invoke('window:close'),
+  onWindowState: (cb) => {
+    const handler = (_e, state) => cb(state);
+    ipcRenderer.on('window:state', handler);
+    return () => ipcRenderer.removeListener('window:state', handler);
+  },
+
+  getStatus: () => ipcRenderer.invoke('app:getStatus'),
+  selectVideos: () => ipcRenderer.invoke('dialog:selectVideos'),
+  probeFiles: (paths) => ipcRenderer.invoke('media:probeFiles', paths),
+  getPathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch {
+      return file?.path || '';
+    }
+  },
+
+  copyPrompt: (payload) => ipcRenderer.invoke('clipboard:copyPrompt', payload),
+  readClipboardText: () => ipcRenderer.invoke('clipboard:readText'),
+  parseSrtText: (rawText) => ipcRenderer.invoke('srt:parseText', rawText),
+  saveSrtFile: (payload) => ipcRenderer.invoke('srt:saveFile', payload),
+  selectLogo: () => ipcRenderer.invoke('dialog:selectLogo'),
+  synthCue: (payload) => ipcRenderer.invoke('dub:synthCue', payload),
+  startDubbing: (payload) => ipcRenderer.invoke('dub:start', payload),
+  onDubProgress: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('dub:progress', handler);
+    return () => ipcRenderer.removeListener('dub:progress', handler);
+  },
+
+  splitVideo: (payload) => ipcRenderer.invoke('media:splitVideo', payload),
+  onSplitProgress: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('split:progress', handler);
+    return () => ipcRenderer.removeListener('split:progress', handler);
+  },
+
+  mergeVideos: (payload) => ipcRenderer.invoke('media:mergeVideos', payload),
+  onMergeProgress: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('merge:progress', handler);
+    return () => ipcRenderer.removeListener('merge:progress', handler);
+  },
+
+  showInFolder: (filePath) => ipcRenderer.invoke('shell:showInFolder', filePath),
+
+  getUpdaterInfo: () => ipcRenderer.invoke('updater:getInfo'),
+  setUpdaterRepo: (repoSlug) => ipcRenderer.invoke('updater:setRepo', repoSlug),
+  checkUpdate: () => ipcRenderer.invoke('updater:check'),
+  onUpdaterStatus: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('updater:status', handler);
+    return () => ipcRenderer.removeListener('updater:status', handler);
+  },
+
+  toMediaUrl: (filePath) => {
+    if (!filePath) return '';
+    return `media://local/stream?path=${encodeURIComponent(filePath)}&t=${Date.now()}`;
+  },
+});

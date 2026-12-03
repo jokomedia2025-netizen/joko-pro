@@ -1,0 +1,1498 @@
+(() => {
+  const api = window.joko;
+
+  // Global button click sound effect
+  const clickAudioBase = new Audio('../Effect/matthewvakaliuk73627-mouse-click-290204.mp3');
+  clickAudioBase.preload = 'auto';
+  clickAudioBase.volume = 0.65;
+
+  function playClickSound() {
+    try {
+      const sfx = clickAudioBase.cloneNode();
+      sfx.volume = 0.65;
+      sfx.play().catch(() => {});
+    } catch {
+      // ignore audio playback errors
+    }
+  }
+
+  document.addEventListener(
+    'click',
+    (e) => {
+      const btn = e.target.closest('button, [role="button"], input[type="button"], input[type="submit"], select');
+      if (!btn || btn.disabled) return;
+      playClickSound();
+    },
+    true
+  );
+
+  // App state
+  let videos = []; // { id, path, fileName, episodeNum, chunkNum, label, durationSec, status, progress, dubbedPath, parentId }
+  let selectedId = null;
+  let previewMode = 'original'; // 'original' | 'dubbed'
+  let activePreviewPath = '';
+  let mergedPreviewItem = null;
+  let isSeeking = false;
+  let dragDepth = 0;
+
+  // DOM refs
+  const appShell = document.getElementById('appShell');
+  const btnMinimize = document.getElementById('btnMinimize');
+  const btnMaximize = document.getElementById('btnMaximize');
+  const btnClose = document.getElementById('btnClose');
+
+  const videoPlayer = document.getElementById('videoPlayer');
+  const playerEmpty = document.getElementById('playerEmpty');
+  const playerTopHud = document.getElementById('playerTopHud');
+  const playerTitle = document.getElementById('playerTitle');
+  const playerTag = document.getElementById('playerTag');
+  const playerCenterBtn = document.getElementById('playerCenterBtn');
+  const seekWrap = document.getElementById('seekWrap');
+  const seekFill = document.getElementById('seekFill');
+  const seekThumb = document.getElementById('seekThumb');
+  const btnPlayPause = document.getElementById('btnPlayPause');
+  const iconPlay = document.getElementById('iconPlay');
+  const iconPause = document.getElementById('iconPause');
+  const timeReadout = document.getElementById('timeReadout');
+  const btnMute = document.getElementById('btnMute');
+  const iconVolOn = document.getElementById('iconVolOn');
+  const iconVolOff = document.getElementById('iconVolOff');
+  const volumeSlider = document.getElementById('volumeSlider');
+  const sourceToggle = document.getElementById('sourceToggle');
+  const btnSrcOriginal = document.getElementById('btnSrcOriginal');
+  const btnSrcDubbed = document.getElementById('btnSrcDubbed');
+  const btnOpenFolder = document.getElementById('btnOpenFolder');
+
+  const btnAddVideos = document.getElementById('btnAddVideos');
+  const btnSplitModal = document.getElementById('btnSplitModal');
+  const btnAutoMerge = document.getElementById('btnAutoMerge');
+  const mergeBtnText = document.getElementById('mergeBtnText');
+  const btnClearList = document.getElementById('btnClearList');
+  const toggleKeepBgm = document.getElementById('toggleKeepBgm');
+  const bgmSliderWrap = document.getElementById('bgmSliderWrap');
+  const bgmVolSlider = document.getElementById('bgmVolSlider');
+  const bgmVolLabel = document.getElementById('bgmVolLabel');
+  const aiStatusPill = document.getElementById('aiStatusPill');
+
+  const queueEmpty = document.getElementById('queueEmpty');
+  const queueList = document.getElementById('queueList');
+  const dropOverlay = document.getElementById('dropOverlay');
+
+  const splitModal = document.getElementById('splitModal');
+  const splitVideoList = document.getElementById('splitVideoList');
+  const customSplitMin = document.getElementById('customSplitMin');
+  const btnCloseSplitModal = document.getElementById('btnCloseSplitModal');
+  const btnCancelSplit = document.getElementById('btnCancelSplit');
+  const btnConfirmSplit = document.getElementById('btnConfirmSplit');
+  const toastStack = document.getElementById('toastStack');
+
+  // Utilities
+  function uid() {
+    return `v_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function formatTime(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    if (h > 0) {
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function extractEpisodeNumber(fileName) {
+    const base = fileName.replace(/\.[^/.]+$/, '').trim();
+    // Explicit episode markers first (Ep01, Episode 5, ភាគ 3, Part 2, #4)
+    const explicit = base.match(/(?:episode|ep|ភាគ|part|vol|ch|#|e)\s*[-_.]?\s*(\d+)/i);
+    if (explicit) return parseInt(explicit[1], 10);
+
+    // Pure leading/standalone number (e.g. "1.mp4", "09 - drama.mp4", "10.mp4")
+    const leading = base.match(/^(\d+)(?:\D|$)/);
+    if (leading) return parseInt(leading[1], 10);
+
+    // Trailing number (e.g. "drama_10.mp4")
+    const trailing = base.match(/(\d+)$/);
+    if (trailing) return parseInt(trailing[1], 10);
+
+    // Any number in filename
+    const anyNum = base.match(/(\d+)/);
+    if (anyNum) return parseInt(anyNum[1], 10);
+
+    return null;
+  }
+
+  function makeLabel(epNum, chunkNum) {
+    const ep = `វីដេអូ ${pad2(epNum)}`;
+    if (chunkNum && chunkNum > 0) {
+      return `${ep}(${pad2(chunkNum)})`;
+    }
+    return ep;
+  }
+
+  function sortVideosNaturally() {
+    videos.sort((a, b) => {
+      if (a.episodeNum !== b.episodeNum) return a.episodeNum - b.episodeNum;
+      const ca = a.chunkNum || 0;
+      const cb = b.chunkNum || 0;
+      if (ca !== cb) return ca - cb;
+      return a.fileName.localeCompare(b.fileName, undefined, { numeric: true, sensitivity: 'base' });
+    });
+  }
+
+  function showToast(message, type = 'info', duration = 3600) {
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    const icon = type === 'success' ? '✅' : type === 'warning' ? '⚠️' : type === 'error' ? '❌' : '✨';
+    el.innerHTML = `<span>${icon}</span><span>${escapeHtml(message)}</span>`;
+    toastStack.appendChild(el);
+    setTimeout(() => {
+      el.classList.add('fade-out');
+      setTimeout(() => el.remove(), 260);
+    }, duration);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // ================= WINDOW CONTROLS =================
+  btnMinimize.addEventListener('click', () => api.minimize());
+  btnMaximize.addEventListener('click', () => api.toggleMaximize());
+  btnClose.addEventListener('click', () => api.close());
+  api.onWindowState(({ maximized }) => {
+    appShell.classList.toggle('maximized', Boolean(maximized));
+    btnMaximize.textContent = maximized ? '❐' : '□';
+  });
+
+  // ================= BGM TOGGLE & STATUS =================
+  function updateBgmUi() {
+    bgmVolLabel.textContent = `${bgmVolSlider.value}%`;
+    bgmSliderWrap.classList.toggle('dimmed', !toggleKeepBgm.checked);
+  }
+  toggleKeepBgm.addEventListener('change', updateBgmUi);
+  bgmVolSlider.addEventListener('input', updateBgmUi);
+  updateBgmUi();
+
+  api.getStatus().then(({ vocalSepReady }) => {
+    if (vocalSepReady) {
+      aiStatusPill.textContent = 'រួចរាល់';
+      aiStatusPill.classList.remove('offline');
+    } else {
+      aiStatusPill.textContent = 'មិនទាន់មាន';
+      aiStatusPill.classList.add('offline');
+    }
+  });
+
+  // ================= LEFT 9:16 VIDEO PLAYER =================
+  function updatePlayIcons() {
+    const paused = videoPlayer.paused;
+    iconPlay.classList.toggle('hidden', !paused);
+    iconPause.classList.toggle('hidden', paused);
+  }
+
+  function flashCenterIcon(isPlaying) {
+    playerCenterBtn.classList.remove('hidden');
+    playerCenterBtn.innerHTML = isPlaying
+      ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z"/></svg>';
+    playerCenterBtn.style.animation = 'none';
+    void playerCenterBtn.offsetWidth;
+    playerCenterBtn.style.animation = '';
+    setTimeout(() => playerCenterBtn.classList.add('hidden'), 430);
+  }
+
+  function loadVideoIntoPlayer(item, preferredMode = null) {
+    if (!item) {
+      videoPlayer.pause();
+      videoPlayer.removeAttribute('src');
+      videoPlayer.load();
+      activePreviewPath = '';
+      playerEmpty.classList.remove('hidden');
+      playerTopHud.classList.add('hidden');
+      sourceToggle.classList.add('hidden');
+      timeReadout.textContent = '00:00 / 00:00';
+      seekFill.style.width = '0%';
+      seekThumb.style.left = '0%';
+      updatePlayIcons();
+      return;
+    }
+
+    const hasDubbed = Boolean(item.dubbedPath && item.status === 'done');
+    if (preferredMode === 'dubbed' && hasDubbed) {
+      previewMode = 'dubbed';
+    } else if (preferredMode === 'original') {
+      previewMode = 'original';
+    } else {
+      previewMode = hasDubbed ? 'dubbed' : 'original';
+    }
+
+    const targetPath = previewMode === 'dubbed' && hasDubbed ? item.dubbedPath : item.path;
+    activePreviewPath = targetPath;
+
+    playerEmpty.classList.add('hidden');
+    playerTopHud.classList.remove('hidden');
+    playerTitle.textContent = item.label;
+    playerTag.textContent = previewMode === 'dubbed' ? 'Dubbed' : 'ដើម';
+    playerTag.classList.toggle('dubbed', previewMode === 'dubbed');
+
+    if (hasDubbed) {
+      sourceToggle.classList.remove('hidden');
+      btnSrcOriginal.classList.toggle('active', previewMode === 'original');
+      btnSrcDubbed.classList.toggle('active', previewMode === 'dubbed');
+    } else {
+      sourceToggle.classList.add('hidden');
+    }
+
+    const mediaUrl = api.toMediaUrl(targetPath);
+    videoPlayer.src = mediaUrl;
+    videoPlayer.load();
+    videoPlayer.play().catch(() => {});
+  }
+
+  function togglePlayPause() {
+    if (!activePreviewPath) return;
+    if (videoPlayer.paused) {
+      videoPlayer.play().catch(() => {});
+      flashCenterIcon(true);
+    } else {
+      videoPlayer.pause();
+      flashCenterIcon(false);
+    }
+  }
+
+  btnPlayPause.addEventListener('click', togglePlayPause);
+  videoPlayer.addEventListener('click', togglePlayPause);
+  videoPlayer.addEventListener('play', updatePlayIcons);
+  videoPlayer.addEventListener('pause', updatePlayIcons);
+  videoPlayer.addEventListener('ended', updatePlayIcons);
+
+  videoPlayer.addEventListener('timeupdate', () => {
+    if (isSeeking) return;
+    const dur = videoPlayer.duration || 0;
+    const cur = videoPlayer.currentTime || 0;
+    const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
+    seekFill.style.width = `${pct}%`;
+    seekThumb.style.left = `${pct}%`;
+    timeReadout.textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+  });
+
+  videoPlayer.addEventListener('loadedmetadata', () => {
+    const dur = videoPlayer.duration || 0;
+    timeReadout.textContent = `${formatTime(videoPlayer.currentTime || 0)} / ${formatTime(dur)}`;
+  });
+
+  function seekFromEvent(e) {
+    const rect = seekWrap.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const dur = videoPlayer.duration || 0;
+    seekFill.style.width = `${ratio * 100}%`;
+    seekThumb.style.left = `${ratio * 100}%`;
+    if (dur > 0) {
+      videoPlayer.currentTime = ratio * dur;
+      timeReadout.textContent = `${formatTime(videoPlayer.currentTime)} / ${formatTime(dur)}`;
+    }
+  }
+
+  seekWrap.addEventListener('mousedown', (e) => {
+    if (!activePreviewPath) return;
+    isSeeking = true;
+    seekFromEvent(e);
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (isSeeking) seekFromEvent(e);
+  });
+  window.addEventListener('mouseup', () => {
+    isSeeking = false;
+  });
+
+  function updateVolIcons() {
+    const muted = videoPlayer.muted || videoPlayer.volume === 0;
+    iconVolOn.classList.toggle('hidden', muted);
+    iconVolOff.classList.toggle('hidden', !muted);
+  }
+
+  volumeSlider.addEventListener('input', () => {
+    videoPlayer.volume = parseFloat(volumeSlider.value);
+    videoPlayer.muted = videoPlayer.volume === 0;
+    updateVolIcons();
+  });
+
+  btnMute.addEventListener('click', () => {
+    videoPlayer.muted = !videoPlayer.muted;
+    updateVolIcons();
+  });
+
+  btnSrcOriginal.addEventListener('click', () => {
+    const item = videos.find((v) => v.id === selectedId);
+    if (item) loadVideoIntoPlayer(item, 'original');
+  });
+
+  btnSrcDubbed.addEventListener('click', () => {
+    const item = videos.find((v) => v.id === selectedId);
+    if (item && item.dubbedPath) loadVideoIntoPlayer(item, 'dubbed');
+  });
+
+  btnOpenFolder.addEventListener('click', () => {
+    if (mergedPreviewItem && activePreviewPath === mergedPreviewItem.path) {
+      api.showInFolder(mergedPreviewItem.path);
+      return;
+    }
+    const item = videos.find((v) => v.id === selectedId);
+    const target = item?.dubbedPath || item?.path || '';
+    api.showInFolder(target);
+  });
+
+  // ================= ADD VIDEOS & DRAG-DROP =================
+  async function addVideoPaths(rawPaths) {
+    if (!rawPaths || !rawPaths.length) return;
+    const existingSet = new Set(videos.map((v) => v.path.toLowerCase()));
+    const freshPaths = rawPaths.filter((p) => p && !existingSet.has(p.toLowerCase()));
+    if (!freshPaths.length) {
+      showToast('វីដេអូទាំងនេះមាននៅក្នុងបញ្ជីរួចហើយ!', 'warning');
+      return;
+    }
+
+    const probed = await api.probeFiles(freshPaths);
+    if (!probed.length) {
+      showToast('រកមិនឃើញឯកសារវីដេអូត្រឹមត្រូវទេ (.mp4, .mkv, .mov)', 'warning');
+      return;
+    }
+
+    // Track max episode number for unnumbered files
+    let nextAutoEp = videos.reduce((max, v) => Math.max(max, v.episodeNum || 0), 0) + 1;
+    const usedStandaloneEps = new Set(videos.filter((v) => !v.chunkNum).map((v) => v.episodeNum));
+
+    // Pre-sort incoming naturally so unnumbered files keep natural order
+    probed.sort((a, b) => a.fileName.localeCompare(b.fileName, undefined, { numeric: true, sensitivity: 'base' }));
+
+    let firstAdded = null;
+    for (const info of probed) {
+      let epNum = extractEpisodeNumber(info.fileName);
+      if (epNum === null || epNum <= 0) {
+        while (usedStandaloneEps.has(nextAutoEp)) nextAutoEp++;
+        epNum = nextAutoEp++;
+      }
+      usedStandaloneEps.add(epNum);
+
+      const item = {
+        id: uid(),
+        path: info.path,
+        fileName: info.fileName,
+        episodeNum: epNum,
+        chunkNum: 0,
+        label: makeLabel(epNum, 0),
+        durationSec: info.durationSec || 0,
+        status: 'idle', // idle | processing | done | error
+        progress: 0,
+        dubbedPath: null,
+        parentId: null,
+      };
+      videos.push(item);
+      if (!firstAdded) firstAdded = item;
+    }
+
+    sortVideosNaturally();
+    renderQueue();
+
+    if (!selectedId && firstAdded) {
+      mergedPreviewItem = null;
+      selectedId = firstAdded.id;
+      renderQueue();
+      loadVideoIntoPlayer(firstAdded);
+    }
+
+    showToast(`បានបញ្ចូលវីដេអូចំនួន ${probed.length} ដោយជោគជ័យ!`, 'success', 2400);
+  }
+
+  btnAddVideos.addEventListener('click', async () => {
+    const paths = await api.selectVideos();
+    await addVideoPaths(paths);
+  });
+
+  window.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    dragDepth++;
+    dropOverlay.classList.remove('hidden');
+  });
+
+  window.addEventListener('dragover', (e) => {
+    e.preventDefault();
+  });
+
+  window.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dropOverlay.classList.add('hidden');
+  });
+
+  window.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    dropOverlay.classList.add('hidden');
+    const files = Array.from(e.dataTransfer?.files || []);
+    const paths = files.map((f) => api.getPathForFile(f)).filter(Boolean);
+    await addVideoPaths(paths);
+  });
+
+  // ================= QUEUE RENDERING & ROW ACTIONS =================
+  function renderQueue() {
+    queueEmpty.classList.toggle('hidden', videos.length > 0);
+    queueList.innerHTML = '';
+
+    for (const item of videos) {
+      const row = document.createElement('div');
+      row.className = 'video-row';
+      row.dataset.id = item.id;
+      if (item.id === selectedId) row.classList.add('selected');
+      if (item.chunkNum > 0) row.classList.add('is-chunk');
+      if (item.status === 'processing') row.classList.add('processing');
+
+      const pctText =
+        item.status === 'error'
+          ? 'Err'
+          : `${Math.max(0, Math.min(100, Math.round(item.progress || 0)))}%`;
+
+      const pctClass =
+        item.status === 'done'
+          ? 'done'
+          : item.status === 'processing'
+          ? 'working'
+          : item.status === 'error'
+          ? 'error'
+          : '';
+
+      const playReady = item.status === 'done' && Boolean(item.dubbedPath);
+      const isBusy = item.status === 'processing';
+
+      row.innerHTML = `
+        <div class="row-info" title="${escapeHtml(item.fileName)}">
+          <div class="row-title">${escapeHtml(item.label)}</div>
+          <div class="row-sub">${formatTime(item.durationSec)}</div>
+        </div>
+        <button class="pill-btn pill-gender" data-action="gender" title="Copy វីដេអូ + Prompt ប្រុស/ស្រី">ប្រុស/ស្រី</button>
+        <button class="pill-btn pill-summary" data-action="summary" title="Copy វីដេអូ + Prompt សម្រាយ">សម្រាយ</button>
+        <button class="pill-btn pill-dub" data-action="dub" ${isBusy ? 'disabled' : ''} title="បញ្ចូល SRT ពី Clipboard ដើម្បីបញ្ចូលសម្លេង">បញ្ចូល</button>
+        <div class="row-pct ${pctClass}" data-role="pct">${pctText}</div>
+        <button class="row-play-btn ${playReady ? 'ready' : ''}" data-action="play" title="${playReady ? 'ចាក់វីដេអូ Dubbed' : 'ចាក់វីដេអូ'}">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+        </button>
+        <div class="row-progress-track">
+          <div class="row-progress-fill" data-role="bar" style="width:${item.progress || 0}%"></div>
+        </div>
+      `;
+
+      row.addEventListener('click', () => {
+        mergedPreviewItem = null;
+        selectedId = item.id;
+        updateSelectedRowVisual();
+        loadVideoIntoPlayer(item);
+      });
+
+      row.querySelector('[data-action="gender"]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        handleCopyPrompt(item, 'gender');
+      });
+
+      row.querySelector('[data-action="summary"]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        handleCopyPrompt(item, 'summary');
+      });
+
+      row.querySelector('[data-action="dub"]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        handleDubVideo(item);
+      });
+
+      row.querySelector('[data-action="play"]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        mergedPreviewItem = null;
+        selectedId = item.id;
+        updateSelectedRowVisual();
+        loadVideoIntoPlayer(item, playReady ? 'dubbed' : 'original');
+      });
+
+      queueList.appendChild(row);
+    }
+  }
+
+  function updateSelectedRowVisual() {
+    queueList.querySelectorAll('.video-row').forEach((el) => {
+      el.classList.toggle('selected', el.dataset.id === selectedId);
+    });
+  }
+
+  function updateRowProgressDom(id, percent) {
+    const row = queueList.querySelector(`.video-row[data-id="${id}"]`);
+    if (!row) return;
+    const pctEl = row.querySelector('[data-role="pct"]');
+    const barEl = row.querySelector('[data-role="bar"]');
+    if (pctEl) {
+      pctEl.textContent = `${percent}%`;
+      pctEl.className = `row-pct ${percent >= 100 ? 'done' : 'working'}`;
+    }
+    if (barEl) {
+      barEl.style.width = `${percent}%`;
+    }
+  }
+
+  // Feature A: Copy Video + Prompt.txt to Windows Clipboard
+  async function handleCopyPrompt(item, mode) {
+    try {
+      await api.copyPrompt({ videoPath: item.path, mode });
+      showToast('បាន Copy វីដេអូ + Prompt.txt រួចរាល់! ចុច Ctrl+V ក្នុង Gemini / ChatGPT', 'success', 4000);
+    } catch (err) {
+      showToast(`បរាជ័យក្នុងការ Copy: ${err.message}`, 'error', 4200);
+    }
+  }
+
+  // Feature B: Instant Paste SRT -> Vocal Sep -> Edge-TTS -> Dubbed MP4
+  api.onDubProgress(({ id, percent }) => {
+    const item = videos.find((v) => v.id === id);
+    if (!item) return;
+    item.progress = percent;
+    updateRowProgressDom(id, percent);
+  });
+
+  async function handleDubVideo(item) {
+    if (item.status === 'processing') return;
+
+    if (!srtCues.length) {
+      const clip = await api.readClipboardText();
+      if (clip && clip.trim()) {
+        await loadSrtIntoTable(clip);
+      }
+    }
+
+    item.status = 'processing';
+    item.progress = 1;
+    renderQueue();
+
+    try {
+      const res = await api.startDubbing({
+        id: item.id,
+        videoPath: item.path,
+        videoLabel: item.label,
+        keepBgm: toggleKeepBgm.checked,
+        bgmVolume: Number(bgmVolSlider.value) / 100,
+        srtText: srtCues.length ? serializeCuesForDub(srtCues) : '',
+        videoEditor: getVideoEditorPayload(),
+      });
+
+      if (!res.ok) {
+        if (res.code === 'EMPTY_CLIPBOARD' || res.code === 'INVALID_SRT') {
+          item.status = item.dubbedPath ? 'done' : 'idle';
+          item.progress = item.dubbedPath ? 100 : 0;
+          renderQueue();
+          showToast('សូម Copy អត្ថបទ .srt ពី Gemini / ChatGPT ជាមុនសិន រួចចុច «បញ្ចូល»!', 'warning', 4200);
+          return;
+        }
+        item.status = 'error';
+        renderQueue();
+        showToast(`បញ្ចូលសម្លេងបរាជ័យ: ${res.error || 'Unknown error'}`, 'error', 5000);
+        return;
+      }
+
+      item.status = 'done';
+      item.progress = 100;
+      item.dubbedPath = res.outputPath;
+      if (res.durationSec) item.durationSec = res.durationSec;
+      if (res.cues && res.cues.length) {
+        srtCues = res.cues.map((c, idx) => ({
+          index: idx + 1,
+          startMs: c.startMs,
+          endMs: c.endMs,
+          role: c.role || 'male',
+          text: c.text || '',
+          status: 'done',
+          audioUrl: '',
+        }));
+        renderSrtTable();
+      } else if (srtCues.length) {
+        srtCues.forEach((c) => { c.status = 'done'; });
+        renderSrtTable();
+      }
+      renderQueue();
+
+      showToast(`${item.label} បញ្ចូលសម្លេងរួចរាល់ 100% (${res.cueCount} ឃ្លា)!`, 'success', 3800);
+
+      // Auto-load finished dubbed video if this row is selected
+      if (selectedId === item.id) {
+        loadVideoIntoPlayer(item, 'dubbed');
+      }
+    } catch (err) {
+      item.status = 'error';
+      renderQueue();
+      showToast(`មានបញ្ហា: ${err.message}`, 'error', 4800);
+    }
+  }
+
+  // ================= SPLIT CHUNKS MODAL =================
+  function openSplitModal() {
+    const splittable = videos.filter((v) => v.chunkNum === 0);
+    if (!splittable.length) {
+      showToast('សូមបញ្ចូលវីដេអូជាមុនសិន!', 'warning');
+      return;
+    }
+
+    splitVideoList.innerHTML = '';
+    for (const v of splittable) {
+      const lbl = document.createElement('label');
+      lbl.className = 'split-check-item';
+      const checked = v.id === selectedId || splittable.length === 1;
+      lbl.innerHTML = `
+        <input type="checkbox" value="${v.id}" ${checked ? 'checked' : ''} />
+        <span>${escapeHtml(v.label)}</span>
+        <span class="split-check-dur">${formatTime(v.durationSec)}</span>
+      `;
+      splitVideoList.appendChild(lbl);
+    }
+    splitModal.classList.remove('hidden');
+  }
+
+  function closeSplitModal() {
+    splitModal.classList.add('hidden');
+  }
+
+  btnSplitModal.addEventListener('click', openSplitModal);
+  btnCloseSplitModal.addEventListener('click', closeSplitModal);
+  btnCancelSplit.addEventListener('click', closeSplitModal);
+  splitModal.addEventListener('click', (e) => {
+    if (e.target === splitModal) closeSplitModal();
+  });
+
+  document.querySelectorAll('.chip-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.chip-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      customSplitMin.value = btn.dataset.min;
+    });
+  });
+
+  customSplitMin.addEventListener('input', () => {
+    const val = customSplitMin.value;
+    document.querySelectorAll('.chip-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.min === val);
+    });
+  });
+
+  btnConfirmSplit.addEventListener('click', async () => {
+    const selectedIds = Array.from(splitVideoList.querySelectorAll('input:checked')).map((el) => el.value);
+    const minutes = parseFloat(customSplitMin.value);
+
+    if (!selectedIds.length) {
+      showToast('សូមជ្រើសរើសវីដេអូយ៉ាងតិច ១ ដើម្បីកាត់!', 'warning');
+      return;
+    }
+    if (!minutes || minutes <= 0) {
+      showToast('សូមបញ្ចូលរយៈពេលនាទីឱ្យត្រឹមត្រូវ!', 'warning');
+      return;
+    }
+
+    closeSplitModal();
+    btnSplitModal.disabled = true;
+
+    try {
+      let totalChunksCreated = 0;
+      for (const vidId of selectedIds) {
+        const parent = videos.find((v) => v.id === vidId);
+        if (!parent) continue;
+
+        showToast(`កំពុងកាត់ ${parent.label} (${minutes} នាទី/កង់)...`, 'info', 2500);
+        const chunks = await api.splitVideo({
+          id: parent.id,
+          videoPath: parent.path,
+          chunkMinutes: minutes,
+        });
+
+        // Remove older chunks of the same parent episode if re-splitting
+        videos = videos.filter((v) => v.parentId !== parent.id);
+
+        const chunkItems = chunks.map((ch) => ({
+          id: uid(),
+          path: ch.path,
+          fileName: `${parent.label}(${pad2(ch.partNumber)}).mp4`,
+          episodeNum: parent.episodeNum,
+          chunkNum: ch.partNumber,
+          label: makeLabel(parent.episodeNum, ch.partNumber),
+          durationSec: ch.durationSec || 0,
+          status: 'idle',
+          progress: 0,
+          dubbedPath: null,
+          parentId: parent.id,
+        }));
+
+        // Insert directly underneath parent
+        const pIdx = videos.findIndex((v) => v.id === parent.id);
+        videos.splice(pIdx + 1, 0, ...chunkItems);
+        totalChunksCreated += chunkItems.length;
+      }
+
+      sortVideosNaturally();
+      renderQueue();
+      showToast(`កាត់វីដេអូរួចរាល់! បង្កើតបាន ${totalChunksCreated} កង់`, 'success', 3500);
+    } catch (err) {
+      showToast(`កាត់វីដេអូបរាជ័យ: ${err.message}`, 'error', 4500);
+    } finally {
+      btnSplitModal.disabled = false;
+    }
+  });
+
+  // ================= AUTO MERGE =================
+  api.onMergeProgress(({ percent }) => {
+    mergeBtnText.textContent = `កំពុងផ្គុំ ${percent}%`;
+  });
+
+  btnAutoMerge.addEventListener('click', async () => {
+    if (videos.length < 2) {
+      showToast('ត្រូវការវីដេអូយ៉ាងតិច ២ ដើម្បីផ្គុំចូលគ្នា!', 'warning');
+      return;
+    }
+
+    sortVideosNaturally();
+
+    // If a parent episode has split chunks, merge the chunks instead of duplicating the uncut parent
+    const parentsWithChunks = new Set(videos.filter((v) => v.parentId).map((v) => v.parentId));
+    const orderedItems = videos.filter((v) => !(v.chunkNum === 0 && parentsWithChunks.has(v.id)));
+
+    // Strictly prioritize 100% Dubbed outputs when available
+    const filePaths = orderedItems.map((v) => (v.status === 'done' && v.dubbedPath ? v.dubbedPath : v.path));
+    if (filePaths.length < 2) {
+      showToast('ត្រូវការវីដេអូយ៉ាងតិច ២ ដើម្បីផ្គុំចូលគ្នា!', 'warning');
+      return;
+    }
+
+    btnAutoMerge.disabled = true;
+    mergeBtnText.textContent = 'កំពុងផ្គុំ...';
+
+    try {
+      const res = await api.mergeVideos({ filePaths });
+      mergedPreviewItem = {
+        id: 'merged',
+        path: res.outputPath,
+        label: 'វីដេអូផ្គុំរួច',
+        durationSec: res.durationSec,
+        status: 'done',
+        dubbedPath: res.outputPath,
+      };
+      selectedId = null;
+      updateSelectedRowVisual();
+      loadVideoIntoPlayer(mergedPreviewItem, 'dubbed');
+      sourceToggle.classList.add('hidden');
+      showToast(`ផ្គុំវីដេអូ ${filePaths.length} ភាគរួចរាល់! កំពុងចាក់ក្នុង Player`, 'success', 4200);
+    } catch (err) {
+      showToast(`ផ្គុំវីដេអូបរាជ័យ: ${err.message}`, 'error', 5000);
+    } finally {
+      btnAutoMerge.disabled = false;
+      mergeBtnText.textContent = 'ផ្គុំចូលគ្នា';
+    }
+  });
+
+  // ================= CLEAR LIST =================
+  btnClearList.addEventListener('click', () => {
+    if (!videos.length) return;
+    if (videos.some((v) => v.status === 'processing')) {
+      showToast('កំពុងដំណើរការបញ្ចូលសម្លេង សូមរង់ចាំបន្តិច!', 'warning');
+      return;
+    }
+    videos = [];
+    selectedId = null;
+    mergedPreviewItem = null;
+    renderQueue();
+    loadVideoIntoPlayer(null);
+    showToast('បានសម្អាតបញ្ជីវីដេអូរួចរាល់', 'info', 2200);
+  });
+
+  // ================= RED CIRCLE 1: VIDEO EDITOR LOGIC =================
+  const previewBlurBox = document.getElementById('previewBlurBox');
+  const previewLogoImg = document.getElementById('previewLogoImg');
+  const previewSubtitleBox = document.getElementById('previewSubtitleBox');
+
+  const btnEditorReset = document.getElementById('btnEditorReset');
+  const editorTabs = document.querySelectorAll('.editor-tab');
+  const edPanes = {
+    color: document.getElementById('edPaneColor'),
+    blur: document.getElementById('edPaneBlur'),
+    logo: document.getElementById('edPaneLogo'),
+    subtitle: document.getElementById('edPaneSubtitle'),
+  };
+
+  const edBrightness = document.getElementById('edBrightness');
+  const edContrast = document.getElementById('edContrast');
+  const edSaturation = document.getElementById('edSaturation');
+  const edSharpen = document.getElementById('edSharpen');
+  const edDenoise = document.getElementById('edDenoise');
+  const edScale = document.getElementById('edScale');
+  const valEdBrightness = document.getElementById('valEdBrightness');
+  const valEdContrast = document.getElementById('valEdContrast');
+  const valEdSaturation = document.getElementById('valEdSaturation');
+  const valEdSharpen = document.getElementById('valEdSharpen');
+  const valEdDenoise = document.getElementById('valEdDenoise');
+  const valEdScale = document.getElementById('valEdScale');
+  const btnEdFlip = document.getElementById('btnEdFlip');
+  const badgeEdFlip = document.getElementById('badgeEdFlip');
+  const btnEdCrop = document.getElementById('btnEdCrop');
+  const badgeEdCrop = document.getElementById('badgeEdCrop');
+  const presetBtns = document.querySelectorAll('.preset-btn[data-preset]');
+
+  const btnEdBlurEnable = document.getElementById('btnEdBlurEnable');
+  const badgeEdBlur = document.getElementById('badgeEdBlur');
+  const edBlurX = document.getElementById('edBlurX');
+  const edBlurY = document.getElementById('edBlurY');
+  const edBlurW = document.getElementById('edBlurW');
+  const edBlurH = document.getElementById('edBlurH');
+  const edBlurStrength = document.getElementById('edBlurStrength');
+  const valBlurX = document.getElementById('valBlurX');
+  const valBlurY = document.getElementById('valBlurY');
+  const valBlurW = document.getElementById('valBlurW');
+  const valBlurH = document.getElementById('valBlurH');
+  const valBlurStrength = document.getElementById('valBlurStrength');
+
+  const btnEdLogoEnable = document.getElementById('btnEdLogoEnable');
+  const badgeEdLogo = document.getElementById('badgeEdLogo');
+  const btnSelectLogo = document.getElementById('btnSelectLogo');
+  const edLogoFileName = document.getElementById('edLogoFileName');
+  const logoPosBtns = document.querySelectorAll('.preset-btn[data-logopos]');
+  const edLogoSize = document.getElementById('edLogoSize');
+  const edLogoOpacity = document.getElementById('edLogoOpacity');
+  const valLogoSize = document.getElementById('valLogoSize');
+  const valLogoOpacity = document.getElementById('valLogoOpacity');
+
+  const btnEdSubEnable = document.getElementById('btnEdSubEnable');
+  const badgeEdSub = document.getElementById('badgeEdSub');
+  const btnEdSubBox = document.getElementById('btnEdSubBox');
+  const badgeEdSubBox = document.getElementById('badgeEdSubBox');
+  const edSubSize = document.getElementById('edSubSize');
+  const edSubBottom = document.getElementById('edSubBottom');
+  const edSubColor = document.getElementById('edSubColor');
+  const valSubSize = document.getElementById('valSubSize');
+  const valSubBottom = document.getElementById('valSubBottom');
+
+  const DEFAULT_EDITOR = () => ({
+    brightness: 0,
+    contrast: 100,
+    saturation: 100,
+    sharpen: 0,
+    denoise: 0,
+    scale: 1.0,
+    flip: false,
+    cropEdges: false,
+    blur: { enabled: false, x: 10, y: 76, w: 80, h: 14, strength: 18 },
+    logo: { enabled: false, path: '', position: 'top-right', size: 18, opacity: 85 },
+    subtitle: { enabled: false, fontSize: 18, bottomPct: 10, color: '#ffffff', bgBox: true },
+  });
+
+  let videoEditor = DEFAULT_EDITOR();
+
+  const COLOR_PRESETS = {
+    original: { brightness: 0, contrast: 100, saturation: 100 },
+    vivid: { brightness: 4, contrast: 112, saturation: 132 },
+    cinema: { brightness: -4, contrast: 118, saturation: 85 },
+    warm: { brightness: 4, contrast: 105, saturation: 116 },
+    cool: { brightness: 0, contrast: 108, saturation: 92 },
+  };
+
+  function getVideoEditorPayload() {
+    return JSON.parse(JSON.stringify(videoEditor));
+  }
+
+  function setToggleVisual(btn, badge, on) {
+    btn.classList.toggle('active', Boolean(on));
+    badge.textContent = on ? 'ON' : 'OFF';
+  }
+
+  function syncEditorUiAndPreview() {
+    edBrightness.value = videoEditor.brightness;
+    edContrast.value = videoEditor.contrast;
+    edSaturation.value = videoEditor.saturation;
+    edSharpen.value = videoEditor.sharpen;
+    edDenoise.value = videoEditor.denoise;
+    edScale.value = videoEditor.scale;
+
+    valEdBrightness.textContent = `${videoEditor.brightness > 0 ? '+' : ''}${videoEditor.brightness}%`;
+    valEdContrast.textContent = `${videoEditor.contrast}%`;
+    valEdSaturation.textContent = `${videoEditor.saturation}%`;
+    valEdSharpen.textContent = Number(videoEditor.sharpen).toFixed(1);
+    valEdDenoise.textContent = String(videoEditor.denoise);
+    valEdScale.textContent = `${Number(videoEditor.scale).toFixed(2)}x`;
+
+    setToggleVisual(btnEdFlip, badgeEdFlip, videoEditor.flip);
+    setToggleVisual(btnEdCrop, badgeEdCrop, videoEditor.cropEdges);
+
+    setToggleVisual(btnEdBlurEnable, badgeEdBlur, videoEditor.blur.enabled);
+    edBlurX.value = videoEditor.blur.x;
+    edBlurY.value = videoEditor.blur.y;
+    edBlurW.value = videoEditor.blur.w;
+    edBlurH.value = videoEditor.blur.h;
+    edBlurStrength.value = videoEditor.blur.strength;
+    valBlurX.textContent = `${videoEditor.blur.x}%`;
+    valBlurY.textContent = `${videoEditor.blur.y}%`;
+    valBlurW.textContent = `${videoEditor.blur.w}%`;
+    valBlurH.textContent = `${videoEditor.blur.h}%`;
+    valBlurStrength.textContent = String(videoEditor.blur.strength);
+
+    setToggleVisual(btnEdLogoEnable, badgeEdLogo, videoEditor.logo.enabled);
+    edLogoSize.value = videoEditor.logo.size;
+    edLogoOpacity.value = videoEditor.logo.opacity;
+    valLogoSize.textContent = `${videoEditor.logo.size}%`;
+    valLogoOpacity.textContent = `${videoEditor.logo.opacity}%`;
+    logoPosBtns.forEach((b) => b.classList.toggle('active', b.dataset.logopos === videoEditor.logo.position));
+
+    setToggleVisual(btnEdSubEnable, badgeEdSub, videoEditor.subtitle.enabled);
+    setToggleVisual(btnEdSubBox, badgeEdSubBox, videoEditor.subtitle.bgBox);
+    edSubSize.value = videoEditor.subtitle.fontSize;
+    edSubBottom.value = videoEditor.subtitle.bottomPct;
+    edSubColor.value = videoEditor.subtitle.color;
+    valSubSize.textContent = `${videoEditor.subtitle.fontSize}px`;
+    valSubBottom.textContent = `${videoEditor.subtitle.bottomPct}%`;
+
+    // Live CSS filter + transform on 9:16 videoPlayer
+    const cssBright = 1 + videoEditor.brightness / 100;
+    const cssContrast = videoEditor.contrast / 100;
+    const cssSat = videoEditor.saturation / 100;
+    videoPlayer.style.filter = `brightness(${cssBright.toFixed(2)}) contrast(${cssContrast.toFixed(2)}) saturate(${cssSat.toFixed(2)})`;
+
+    const cropBoost = videoEditor.cropEdges ? 1.08 : 1.0;
+    const totalScale = videoEditor.scale * cropBoost;
+    const scaleX = videoEditor.flip ? -totalScale : totalScale;
+    videoPlayer.style.transform = `scale(${scaleX.toFixed(3)}, ${totalScale.toFixed(3)})`;
+
+    // Live Blur overlay
+    if (videoEditor.blur.enabled) {
+      previewBlurBox.classList.remove('hidden');
+      previewBlurBox.style.left = `${videoEditor.blur.x}%`;
+      previewBlurBox.style.top = `${videoEditor.blur.y}%`;
+      previewBlurBox.style.width = `${videoEditor.blur.w}%`;
+      previewBlurBox.style.height = `${videoEditor.blur.h}%`;
+      const blurPx = Math.max(4, Math.round(videoEditor.blur.strength * 0.7));
+      previewBlurBox.style.backdropFilter = `blur(${blurPx}px)`;
+      previewBlurBox.style.webkitBackdropFilter = `blur(${blurPx}px)`;
+    } else {
+      previewBlurBox.classList.add('hidden');
+    }
+
+    // Live Logo overlay
+    if (videoEditor.logo.enabled && videoEditor.logo.path) {
+      previewLogoImg.classList.remove('hidden');
+      previewLogoImg.style.width = `${videoEditor.logo.size}%`;
+      previewLogoImg.style.opacity = String(videoEditor.logo.opacity / 100);
+      previewLogoImg.style.top = videoEditor.logo.position.startsWith('top') ? '10px' : 'auto';
+      previewLogoImg.style.bottom = videoEditor.logo.position.startsWith('bottom') ? '10px' : 'auto';
+      previewLogoImg.style.left = videoEditor.logo.position.endsWith('left') ? '10px' : 'auto';
+      previewLogoImg.style.right = videoEditor.logo.position.endsWith('right') ? '10px' : 'auto';
+    } else {
+      previewLogoImg.classList.add('hidden');
+    }
+
+    updateLiveSubtitleOverlay();
+  }
+
+  editorTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      editorTabs.forEach((t) => t.classList.toggle('active', t === tab));
+      Object.entries(edPanes).forEach(([k, pane]) => {
+        pane.classList.toggle('active', k === tab.dataset.edtab);
+      });
+    });
+  });
+
+  presetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = COLOR_PRESETS[btn.dataset.preset];
+      if (!p) return;
+      presetBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      videoEditor.brightness = p.brightness;
+      videoEditor.contrast = p.contrast;
+      videoEditor.saturation = p.saturation;
+      syncEditorUiAndPreview();
+    });
+  });
+
+  [
+    [edBrightness, 'brightness', Number],
+    [edContrast, 'contrast', Number],
+    [edSaturation, 'saturation', Number],
+    [edSharpen, 'sharpen', Number],
+    [edDenoise, 'denoise', Number],
+    [edScale, 'scale', Number],
+  ].forEach(([el, key, cast]) => {
+    el.addEventListener('input', () => {
+      videoEditor[key] = cast(el.value);
+      syncEditorUiAndPreview();
+    });
+  });
+
+  btnEdFlip.addEventListener('click', () => {
+    videoEditor.flip = !videoEditor.flip;
+    syncEditorUiAndPreview();
+  });
+  btnEdCrop.addEventListener('click', () => {
+    videoEditor.cropEdges = !videoEditor.cropEdges;
+    syncEditorUiAndPreview();
+  });
+
+  btnEdBlurEnable.addEventListener('click', () => {
+    videoEditor.blur.enabled = !videoEditor.blur.enabled;
+    syncEditorUiAndPreview();
+  });
+  [
+    [edBlurX, 'x'],
+    [edBlurY, 'y'],
+    [edBlurW, 'w'],
+    [edBlurH, 'h'],
+    [edBlurStrength, 'strength'],
+  ].forEach(([el, key]) => {
+    el.addEventListener('input', () => {
+      videoEditor.blur[key] = Number(el.value);
+      syncEditorUiAndPreview();
+    });
+  });
+
+  btnEdLogoEnable.addEventListener('click', () => {
+    videoEditor.logo.enabled = !videoEditor.logo.enabled;
+    if (videoEditor.logo.enabled && !videoEditor.logo.path) {
+      showToast('សូមចុច «ជ្រើសរើស Logo» ជាមុនសិន!', 'warning', 2800);
+    }
+    syncEditorUiAndPreview();
+  });
+
+  btnSelectLogo.addEventListener('click', async () => {
+    const fp = await api.selectLogo();
+    if (!fp) return;
+    videoEditor.logo.path = fp;
+    videoEditor.logo.enabled = true;
+    edLogoFileName.textContent = fp.split(/[\\/]/).pop();
+    previewLogoImg.src = api.toMediaUrl(fp);
+    syncEditorUiAndPreview();
+  });
+
+  logoPosBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      videoEditor.logo.position = btn.dataset.logopos;
+      syncEditorUiAndPreview();
+    });
+  });
+
+  edLogoSize.addEventListener('input', () => {
+    videoEditor.logo.size = Number(edLogoSize.value);
+    syncEditorUiAndPreview();
+  });
+  edLogoOpacity.addEventListener('input', () => {
+    videoEditor.logo.opacity = Number(edLogoOpacity.value);
+    syncEditorUiAndPreview();
+  });
+
+  btnEdSubEnable.addEventListener('click', () => {
+    videoEditor.subtitle.enabled = !videoEditor.subtitle.enabled;
+    syncEditorUiAndPreview();
+  });
+  btnEdSubBox.addEventListener('click', () => {
+    videoEditor.subtitle.bgBox = !videoEditor.subtitle.bgBox;
+    syncEditorUiAndPreview();
+  });
+  edSubSize.addEventListener('input', () => {
+    videoEditor.subtitle.fontSize = Number(edSubSize.value);
+    syncEditorUiAndPreview();
+  });
+  edSubBottom.addEventListener('input', () => {
+    videoEditor.subtitle.bottomPct = Number(edSubBottom.value);
+    syncEditorUiAndPreview();
+  });
+  edSubColor.addEventListener('input', () => {
+    videoEditor.subtitle.color = edSubColor.value;
+    syncEditorUiAndPreview();
+  });
+
+  btnEditorReset.addEventListener('click', () => {
+    videoEditor = DEFAULT_EDITOR();
+    edLogoFileName.textContent = 'មិនទាន់ជ្រើសរើសរូបភាព Logo ទេ';
+    previewLogoImg.removeAttribute('src');
+    presetBtns.forEach((b) => b.classList.toggle('active', b.dataset.preset === 'original'));
+    syncEditorUiAndPreview();
+    showToast('បានកំណត់ Video Editor ទៅដើមវិញ', 'info', 2000);
+  });
+
+  // ================= RED CIRCLE 2: SRT TABLE LOGIC =================
+  const srtCueCount = document.getElementById('srtCueCount');
+  const srtTableBody = document.getElementById('srtTableBody');
+  const btnSrtPaste = document.getElementById('btnSrtPaste');
+  const btnSrtSave = document.getElementById('btnSrtSave');
+  const btnSrtTranslate = document.getElementById('btnSrtTranslate');
+  const btnSrtRecap = document.getElementById('btnSrtRecap');
+  const btnSrtDubAll = document.getElementById('btnSrtDubAll');
+  const cueAudioPlayer = document.getElementById('cueAudioPlayer');
+
+  const srtModal = document.getElementById('srtModal');
+  const srtModalTextarea = document.getElementById('srtModalTextarea');
+  const btnCloseSrtModal = document.getElementById('btnCloseSrtModal');
+  const btnCancelSrtModal = document.getElementById('btnCancelSrtModal');
+  const btnApplySrtModal = document.getElementById('btnApplySrtModal');
+
+  const ROLE_OPTIONS = [
+    { value: 'male', label: '♂ ប្រុស' },
+    { value: 'female', label: '♀ ស្រី' },
+    { value: 'boy', label: '👦 ក្មេងប្រុស' },
+    { value: 'girl', label: '👧 ក្មេងស្រី' },
+    { value: 'old_man', label: '👴 ប្រុសចាស់' },
+    { value: 'old_woman', label: '👵 ស្រីចាស់' },
+    { value: 'sub_male', label: '🧑 តួរងប្រុស' },
+    { value: 'sub_female', label: '👩 តួរងស្រី' },
+  ];
+
+  const ROLE_TAGS = {
+    male: '(ប្រុស)',
+    female: '(ស្រី)',
+    boy: '(ក្មេងប្រុស)',
+    girl: '(ក្មេងស្រី)',
+    old_man: '(ប្រុសចាស់)',
+    old_woman: '(ស្រីចាស់)',
+    sub_male: '(តួរងប្រុស)',
+    sub_female: '(តួរងស្រី)',
+  };
+
+  let srtCues = []; // { index, startMs, endMs, role, text, status, audioUrl }
+  let activePlayingCueIdx = -1;
+
+  function fmtSrtMs(ms) {
+    const safe = Math.max(0, Math.round(Number(ms) || 0));
+    const h = Math.floor(safe / 3600000);
+    const m = Math.floor((safe % 3600000) / 60000);
+    const s = Math.floor((safe % 60000) / 1000);
+    const rem = safe % 1000;
+    return `${pad2(h)}:${pad2(m)}:${pad2(s)},${String(rem).padStart(3, '0')}`;
+  }
+
+  function serializeCuesForDub(cues) {
+    return cues
+      .map((c, idx) => `${idx + 1}\n${fmtSrtMs(c.startMs)} --> ${fmtSrtMs(Math.max(c.startMs + 200, c.endMs))}\n${ROLE_TAGS[c.role] || '(ប្រុស)'} ${c.text.trim()}`)
+      .join('\n\n') + '\n';
+  }
+
+  function getSelectedVideoItem() {
+    if (selectedId) {
+      const found = videos.find((v) => v.id === selectedId);
+      if (found) return found;
+    }
+    return videos[0] || null;
+  }
+
+  function updateLiveSubtitleOverlay() {
+    if (!videoEditor.subtitle.enabled || !srtCues.length) {
+      previewSubtitleBox.classList.add('hidden');
+      return;
+    }
+    const nowMs = (videoPlayer.currentTime || 0) * 1000;
+    const match = srtCues.find((c) => nowMs >= c.startMs && nowMs <= c.endMs);
+    if (!match || !match.text) {
+      previewSubtitleBox.classList.add('hidden');
+      return;
+    }
+    previewSubtitleBox.classList.remove('hidden');
+    previewSubtitleBox.textContent = match.text;
+    previewSubtitleBox.style.fontSize = `${Math.max(10, Math.round(videoEditor.subtitle.fontSize * 0.72))}px`;
+    previewSubtitleBox.style.bottom = `${videoEditor.subtitle.bottomPct}%`;
+    previewSubtitleBox.style.color = videoEditor.subtitle.color;
+    previewSubtitleBox.style.background = videoEditor.subtitle.bgBox ? 'rgba(0, 0, 0, 0.62)' : 'transparent';
+  }
+
+  videoPlayer.addEventListener('timeupdate', () => {
+    updateLiveSubtitleOverlay();
+    if (!srtCues.length) return;
+    const nowMs = (videoPlayer.currentTime || 0) * 1000;
+    const rows = srtTableBody.querySelectorAll('tr[data-cue-idx]');
+    rows.forEach((tr) => {
+      const idx = Number(tr.dataset.cueIdx);
+      const c = srtCues[idx];
+      tr.classList.toggle('active-cue', Boolean(c && nowMs >= c.startMs && nowMs <= c.endMs));
+    });
+  });
+
+  async function synthAndUpdateCue(idx, autoPlay = false) {
+    const cue = srtCues[idx];
+    if (!cue || !cue.text.trim()) return;
+    cue.status = 'busy';
+    renderSrtTable();
+    try {
+      const res = await api.synthCue({
+        text: cue.text,
+        role: cue.role,
+        startMs: cue.startMs,
+        endMs: cue.endMs,
+      });
+      if (!res.ok) {
+        cue.status = 'err';
+        renderSrtTable();
+        showToast(`បំលែងឃ្លាទី ${idx + 1} បរាជ័យ: ${res.error}`, 'error', 3500);
+        return;
+      }
+      cue.status = 'done';
+      cue.audioUrl = api.toMediaUrl(res.audioPath);
+      renderSrtTable();
+      if (autoPlay) playCueAudio(idx);
+    } catch (err) {
+      cue.status = 'err';
+      renderSrtTable();
+      showToast(`បំលែងឃ្លាទី ${idx + 1} បរាជ័យ: ${err.message}`, 'error', 3500);
+    }
+  }
+
+  function playCueAudio(idx) {
+    const cue = srtCues[idx];
+    if (!cue) return;
+    if (!cue.audioUrl) {
+      synthAndUpdateCue(idx, true);
+      return;
+    }
+    if (activePlayingCueIdx === idx && !cueAudioPlayer.paused) {
+      cueAudioPlayer.pause();
+      activePlayingCueIdx = -1;
+      renderSrtTable();
+      return;
+    }
+    activePlayingCueIdx = idx;
+    cueAudioPlayer.src = cue.audioUrl;
+    cueAudioPlayer.play().catch(() => {});
+    renderSrtTable();
+  }
+
+  cueAudioPlayer.addEventListener('ended', () => {
+    activePlayingCueIdx = -1;
+    renderSrtTable();
+  });
+
+  function renderSrtTable() {
+    srtCueCount.textContent = `(${srtCues.length} ឃ្លា)`;
+    if (!srtCues.length) {
+      srtTableBody.innerHTML = `<tr class="srt-empty-row"><td colspan="5">ចុច <b>បម្លែងអក្សរ</b> ដើម្បីទាញ SRT ពី Clipboard ឬកែសម្រួលឃ្លា</td></tr>`;
+      updateLiveSubtitleOverlay();
+      return;
+    }
+
+    srtTableBody.innerHTML = '';
+    srtCues.forEach((cue, idx) => {
+      const tr = document.createElement('tr');
+      tr.dataset.cueIdx = String(idx);
+
+      const tdIdx = document.createElement('td');
+      tdIdx.innerHTML = `<div class="srt-idx-col"><span>${idx + 1}</span><button class="srt-del-btn" title="លុបឃ្លានេះ">✕</button></div>`;
+      tdIdx.querySelector('.srt-del-btn').addEventListener('click', () => {
+        srtCues.splice(idx, 1);
+        renderSrtTable();
+      });
+
+      const tdTime = document.createElement('td');
+      tdTime.innerHTML = `
+        <div class="srt-time-text">${fmtSrtMs(cue.startMs).slice(0, 11)}<br>→ ${fmtSrtMs(cue.endMs).slice(0, 11)}</div>
+        <div class="srt-time-nudge">
+          <button class="srt-nudge-btn" data-d="-200">-0.2</button>
+          <button class="srt-nudge-btn" data-d="200">+0.2</button>
+        </div>
+      `;
+      tdTime.querySelectorAll('.srt-nudge-btn').forEach((nb) => {
+        nb.addEventListener('click', () => {
+          const delta = Number(nb.dataset.d);
+          cue.startMs = Math.max(0, cue.startMs + delta);
+          cue.endMs = Math.max(cue.startMs + 250, cue.endMs + delta);
+          renderSrtTable();
+        });
+      });
+
+      const tdRole = document.createElement('td');
+      const sel = document.createElement('select');
+      sel.className = 'srt-role-select';
+      ROLE_OPTIONS.forEach((opt) => {
+        const o = document.createElement('option');
+        o.value = opt.value;
+        o.textContent = opt.label;
+        if (opt.value === cue.role) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener('change', () => {
+        cue.role = sel.value;
+        cue.audioUrl = '';
+        cue.status = 'pending';
+        renderSrtTable();
+      });
+      tdRole.appendChild(sel);
+
+      const tdText = document.createElement('td');
+      const ta = document.createElement('textarea');
+      ta.className = 'srt-text-input';
+      ta.value = cue.text;
+      ta.addEventListener('input', () => {
+        cue.text = ta.value;
+        cue.audioUrl = '';
+        cue.status = 'pending';
+        updateLiveSubtitleOverlay();
+      });
+      tdText.appendChild(ta);
+
+      const tdStatus = document.createElement('td');
+      const badgeCls = cue.status === 'done' ? 'done' : cue.status === 'busy' ? 'busy' : cue.status === 'err' ? 'err' : '';
+      const badgeText = cue.status === 'done' ? '✓ Done' : cue.status === 'busy' ? '...' : cue.status === 'err' ? 'Error' : 'រង់ចាំ';
+      const isPlaying = activePlayingCueIdx === idx && !cueAudioPlayer.paused;
+      tdStatus.innerHTML = `
+        <div class="srt-status-cell">
+          <button class="srt-icon-btn btn-cue-regen" title="បំលែងសំឡេងឃ្លានេះឡើងវិញ">↻</button>
+          <span class="srt-badge ${badgeCls}">${badgeText}</span>
+          <button class="srt-icon-btn btn-cue-play ${isPlaying ? 'playing' : ''}" title="ស្តាប់សំឡេងឃ្លានេះ">${isPlaying ? '⏸' : '▶'}</button>
+        </div>
+      `;
+      tdStatus.querySelector('.btn-cue-regen').addEventListener('click', () => synthAndUpdateCue(idx, false));
+      tdStatus.querySelector('.btn-cue-play').addEventListener('click', () => playCueAudio(idx));
+
+      tr.append(tdIdx, tdTime, tdRole, tdText, tdStatus);
+      srtTableBody.appendChild(tr);
+    });
+    updateLiveSubtitleOverlay();
+  }
+
+  async function loadSrtIntoTable(rawText) {
+    const parsed = await api.parseSrtText(rawText);
+    if (!parsed || !parsed.length) {
+      return false;
+    }
+    srtCues = parsed.map((c, idx) => ({
+      index: idx + 1,
+      startMs: c.startMs,
+      endMs: c.endMs,
+      role: c.role || 'male',
+      text: c.text || '',
+      status: 'pending',
+      audioUrl: '',
+    }));
+    renderSrtTable();
+    return true;
+  }
+
+  btnSrtPaste.addEventListener('click', async () => {
+    const clip = await api.readClipboardText();
+    if (clip && clip.trim()) {
+      const ok = await loadSrtIntoTable(clip);
+      if (ok) {
+        showToast(`បានបញ្ចូល SRT ${srtCues.length} ឃ្លាពី Clipboard!`, 'success', 2800);
+        return;
+      }
+    }
+    srtModalTextarea.value = srtCues.length ? serializeCuesForDub(srtCues) : (clip || '');
+    srtModal.classList.remove('hidden');
+  });
+
+  function closeSrtModal() {
+    srtModal.classList.add('hidden');
+  }
+  btnCloseSrtModal.addEventListener('click', closeSrtModal);
+  btnCancelSrtModal.addEventListener('click', closeSrtModal);
+  btnApplySrtModal.addEventListener('click', async () => {
+    const ok = await loadSrtIntoTable(srtModalTextarea.value);
+    if (!ok) {
+      showToast('ទម្រង់ SRT មិនត្រឹមត្រូវទេ សូមពិនិត្យម្តងទៀត!', 'warning', 3200);
+      return;
+    }
+    closeSrtModal();
+    showToast(`បានបញ្ចូល SRT ${srtCues.length} ឃ្លា!`, 'success', 2800);
+  });
+
+  btnSrtSave.addEventListener('click', async () => {
+    if (!srtCues.length) {
+      showToast('មិនទាន់មានឃ្លា SRT សម្រាប់រក្សាទុកទេ!', 'warning');
+      return;
+    }
+    const sel = getSelectedVideoItem();
+    const res = await api.saveSrtFile({
+      cues: srtCues,
+      defaultName: sel ? sel.fileName.replace(/\.[^/.]+$/, '') : 'subtitles',
+    });
+    if (res && res.ok) {
+      showToast('បានរក្សាទុកឯកសារ .SRT រួចរាល់!', 'success', 3000);
+    }
+  });
+
+  btnSrtTranslate.addEventListener('click', () => {
+    const sel = getSelectedVideoItem();
+    if (!sel) {
+      showToast('សូមបញ្ចូល និងជ្រើសរើសវីដេអូជាមុនសិន!', 'warning');
+      return;
+    }
+    handleCopyPrompt(sel, 'gender');
+  });
+
+  btnSrtRecap.addEventListener('click', () => {
+    const sel = getSelectedVideoItem();
+    if (!sel) {
+      showToast('សូមបញ្ចូល និងជ្រើសរើសវីដេអូជាមុនសិន!', 'warning');
+      return;
+    }
+    handleCopyPrompt(sel, 'summary');
+  });
+
+  btnSrtDubAll.addEventListener('click', async () => {
+    const sel = getSelectedVideoItem();
+    if (!sel) {
+      showToast('សូមបញ្ចូល និងជ្រើសរើសវីដេអូជាមុនសិន!', 'warning');
+      return;
+    }
+    if (!srtCues.length) {
+      const clip = await api.readClipboardText();
+      const ok = await loadSrtIntoTable(clip);
+      if (!ok) {
+        showToast('សូមចុច «បម្លែងអក្សរ» ឬ Copy SRT ជាមុនសិន!', 'warning', 3500);
+        return;
+      }
+    }
+    srtCues.forEach((c) => { c.status = 'busy'; });
+    renderSrtTable();
+    await handleDubVideo(sel);
+    srtCues.forEach((c) => { c.status = sel.status === 'done' ? 'done' : 'err'; });
+    renderSrtTable();
+  });
+
+  syncEditorUiAndPreview();
+
+  // ================= VERSION & SILENT AUTO-UPDATER =================
+  const versionBadge = document.getElementById('versionBadge');
+
+  api.onUpdaterStatus((data) => {
+    if (!data) return;
+    if (data.version) {
+      versionBadge.textContent = `V${data.version}`;
+    }
+    if (data.status === 'downloading' || data.status === 'installing') {
+      showToast(`កំពុង Upgrade ទៅកំណែ V${data.latestVersion || ''} ដោយស្វ័យប្រវត្តិ...`, 'info', 4000);
+    } else if (data.status === 'installed') {
+      showToast(`Upgrade ទៅ V${data.latestVersion} ជោគជ័យ! កំពុងបើកកម្មវិធីឡើងវិញ...`, 'success', 4000);
+    }
+  });
+
+  api.getUpdaterInfo().then((info) => {
+    if (info && info.version) {
+      versionBadge.textContent = `V${info.version}`;
+    }
+  }).catch(() => {});
+
+  if (versionBadge) {
+    versionBadge.style.cursor = 'pointer';
+    versionBadge.addEventListener('click', async () => {
+      try {
+        const res = await api.checkForUpdates();
+        if (!res) return;
+        if (res.status === 'unconfigured') {
+          showToast('មិនទាន់កំណត់ GitHub Repo ក្នុង package.json (jokoUpdater) ទេ', 'info', 3500);
+        } else if (res.status === 'up-to-date') {
+          showToast(`កម្មវិធីគឺជាកំណែចុងក្រោយបំផុតហើយ (V${res.version})`, 'success', 2800);
+        } else if (res.status === 'error') {
+          showToast(`ពិនិត្យកំណែថ្មីបរាជ័យ៖ ${res.error || 'Unknown error'}`, 'error', 3500);
+        }
+      } catch {}
+    });
+  }
+})();

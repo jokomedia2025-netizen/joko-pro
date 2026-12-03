@@ -1,0 +1,9 @@
+node_modules/
+runtime/
+models/demucs/
+models/rvc/*.onnx
+models/rvc/*.pth
+output/
+temp/
+*.log
+

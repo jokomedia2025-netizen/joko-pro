@@ -1,0 +1,51 @@
+{
+  "male": {
+    "label": "តួឯកប្រុស",
+    "file": "male.mp3",
+    "durationSec": 8.21,
+    "medianF0Hz": 155.4
+  },
+  "female": {
+    "label": "តួឯកស្រី",
+    "file": "female.mp3",
+    "durationSec": 10.07,
+    "medianF0Hz": 319.8
+  },
+  "boy": {
+    "label": "ក្មេងប្រុស",
+    "file": "boy.mp3",
+    "durationSec": 9.31,
+    "medianF0Hz": 426.6
+  },
+  "girl": {
+    "label": "ក្មេងស្រី",
+    "file": "girl.mp3",
+    "durationSec": 6.07,
+    "medianF0Hz": 487.2
+  },
+  "old_man": {
+    "label": "តាចាស់ / ប្រុសចាស់",
+    "file": "old_man.mp3",
+    "durationSec": 5.11,
+    "medianF0Hz": 108.1
+  },
+  "old_woman": {
+    "label": "យាយចាស់ / ស្រីចាស់",
+    "file": "old_woman.mp3",
+    "durationSec": 6.54,
+    "medianF0Hz": 205.1
+  },
+  "sub_male": {
+    "label": "តួរងប្រុស",
+    "file": "sub_male.mp3",
+    "durationSec": 7.8,
+    "medianF0Hz": 140.0
+  },
+  "sub_female": {
+    "label": "តួរងស្រី",
+    "file": "sub_female.mp3",
+    "durationSec": 7.27,
+    "medianF0Hz": 279.2
+  }
+}
+

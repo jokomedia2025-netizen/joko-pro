@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Joko Pro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- Ambient background glow orbs -->
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+
+    <!-- Custom Frameless Titlebar -->
+    <header class="titlebar">
+      <div class="titlebar-brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="url(#brandGrad)" stroke="none"/>
+            <defs>
+              <linearGradient id="brandGrad" x1="2" y1="2" x2="22" y2="21">
+                <stop offset="0%" stop-color="#38BDF8"/>
+                <stop offset="50%" stop-color="#A855F7"/>
+                <stop offset="100%" stop-color="#10B981"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <span class="brand-title">Joko Pro</span>
+        <span class="brand-badge">PRO</span>
+        <span class="version-badge" id="versionBadge">V1.0.0</span>
+      </div>
+
+      <div class="titlebar-controls">
+        <button class="win-btn" id="btnMinimize" title="Minimize">─</button>
+        <button class="win-btn" id="btnMaximize" title="Maximize">□</button>
+        <button class="win-btn win-close" id="btnClose" title="Close">✕</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace: Left (Top Row: Queue + Editor, Bottom: SRT Table) | Right: 9:16 Player -->
+    <main class="workspace">
+      <div class="workspace-main">
+        <div class="workspace-top-row">
+          <!-- TOP-LEFT: Queue Controls + Video List -->
+          <section class="queue-panel">
+            <div class="action-bar">
+              <button class="btn-add-primary sheen-btn" id="btnAddVideos">
+                <span class="add-plus">+</span>
+                <span>បញ្ចូលវីដេអូ</span>
+              </button>
+
+              <div class="secondary-actions">
+                <button class="btn-sec btn-split" id="btnSplitModal" title="កាត់វីដេអូជាកង់ៗ">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>
+                    <line x1="20" y1="4" x2="8.12" y2="15.88"/>
+                    <line x1="14.47" y1="14.48" x2="20" y2="20"/>
+                    <line x1="8.12" y1="8.12" x2="12" y2="12"/>
+                  </svg>
+                  <span>កាត់ជាកង់</span>
+                </button>
+
+                <button class="btn-sec btn-merge" id="btnAutoMerge" title="ផ្គុំវីដេអូតាមលំដាប់ភាគ">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8 6H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/>
+                    <path d="M16 6h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3"/>
+                    <line x1="12" y1="3" x2="12" y2="21"/>
+                  </svg>
+                  <span id="mergeBtnText">ផ្គុំចូលគ្នា</span>
+                </button>
+
+                <button class="btn-sec btn-clear" id="btnClearList" title="សម្អាតបញ្ជី">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"/>
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                    <path d="M10 11v6"/><path d="M14 11v6"/>
+                  </svg>
+                  <span>សម្អាត</span>
+                </button>
+              </div>
+
+              <!-- Vocal Separation Toggle Bar -->
+              <div class="vocal-bar">
+                <label class="toggle-wrap" for="toggleKeepBgm">
+                  <input type="checkbox" id="toggleKeepBgm" checked />
+                  <span class="toggle-track"><span class="toggle-knob"></span></span>
+                  <span class="toggle-label">🎵 ទុកភ្លេងដើម (ដកសម្លេងតួ)</span>
+                </label>
+
+                <div class="bgm-controls">
+                  <div class="bgm-slider-wrap" id="bgmSliderWrap">
+                    <span class="bgm-val" id="bgmVolLabel">28%</span>
+                    <input type="range" id="bgmVolSlider" min="5" max="70" step="1" value="28" title="កម្រិតសំឡេងភ្លេងដើម" />
+                  </div>
+                  <span class="ai-status-pill" id="aiStatusPill">រួចរាល់</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Video List Container -->
+            <div class="queue-container" id="queueContainer">
+              <div class="queue-empty" id="queueEmpty">
+                <div class="queue-empty-icon">🎬</div>
+                <div class="queue-empty-title">មិនទាន់មានវីដេអូនៅឡើយទេ</div>
+                <div class="queue-empty-sub">ចុច <b>+ បញ្ចូលវីដេអូ</b> ឬអូសវីដេអូជាច្រើនទម្លាក់ទីនេះ</div>
+              </div>
+              <div class="queue-list" id="queueList"></div>
+            </div>
+          </section>
+
+          <!-- TOP-MIDDLE: Video Editor Panel -->
+          <section class="editor-panel">
+            <div class="editor-header">
+              <div class="editor-title">🎛️ កែសម្រួលវីដេអូ &amp; អក្សររត់ (Video Editor)</div>
+              <button class="editor-reset-btn" id="btnEditorReset" title="ត្រឡប់ទៅដើមវិញ">↺ ដើម</button>
+            </div>
+
+            <div class="editor-tabs">
+              <button class="editor-tab active" data-edtab="color">☀️ ពណ៌ &amp; Crop</button>
+              <button class="editor-tab" data-edtab="blur">💧 Blur / Mask</button>
+              <button class="editor-tab" data-edtab="logo">🖼️ Logo</button>
+              <button class="editor-tab" data-edtab="subtitle">𝐓 Subtitle</button>
+            </div>
+
+            <div class="editor-body">
+              <!-- Tab 1: Color & Crop -->
+              <div class="ed-pane active" id="edPaneColor">
+                <div class="ed-sub-label">ស្តង់ដារពណ៌ (Color Presets)</div>
+                <div class="preset-row">
+                  <button class="preset-btn active" data-preset="original">↺ ដើម</button>
+                  <button class="preset-btn" data-preset="vivid">✨ Vivid</button>
+                  <button class="preset-btn" data-preset="cinema">🎬 Cinema</button>
+                  <button class="preset-btn" data-preset="warm">☀️ Warm</button>
+                  <button class="preset-btn" data-preset="cool">❄️ Cool</button>
+                </div>
+
+                <div class="ed-slider-grid">
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>☀️ ពន្លឺ (Brightness)</span><span id="valEdBrightness">0%</span></div>
+                    <input type="range" id="edBrightness" min="-50" max="50" step="1" value="0" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>◐ Contrast</span><span id="valEdContrast">100%</span></div>
+                    <input type="range" id="edContrast" min="50" max="150" step="1" value="100" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>🎨 Saturation</span><span id="valEdSaturation">100%</span></div>
+                    <input type="range" id="edSaturation" min="0" max="200" step="1" value="100" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>✨ ភាពច្បាស់ (Sharpen)</span><span id="valEdSharpen">0.0</span></div>
+                    <input type="range" id="edSharpen" min="0" max="3" step="0.1" value="0" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>🔇 កាត់ Noise (Denoise)</span><span id="valEdDenoise">0</span></div>
+                    <input type="range" id="edDenoise" min="0" max="10" step="1" value="0" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>🔍 ពង្រីកវីដេអូ (Scale)</span><span id="valEdScale">1.00x</span></div>
+                    <input type="range" id="edScale" min="1" max="1.5" step="0.02" value="1" />
+                  </div>
+                </div>
+
+                <div class="ed-toggle-row">
+                  <button class="ed-toggle-chip" id="btnEdFlip">
+                    <span>⇄ Flip</span>
+                    <span class="ed-chip-badge" id="badgeEdFlip">OFF</span>
+                  </button>
+                  <button class="ed-toggle-chip" id="btnEdCrop">
+                    <span>✂️ Crop គែម</span>
+                    <span class="ed-chip-badge" id="badgeEdCrop">OFF</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Tab 2: Blur / Mask -->
+              <div class="ed-pane" id="edPaneBlur">
+                <div class="ed-toggle-row" style="margin-bottom:8px;">
+                  <button class="ed-toggle-chip" id="btnEdBlurEnable">
+                    <span>💧 បើក Blur / Mask បិទអក្សរចិន</span>
+                    <span class="ed-chip-badge" id="badgeEdBlur">OFF</span>
+                  </button>
+                </div>
+                <div class="ed-slider-grid">
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>ទីតាំង X (%)</span><span id="valBlurX">10%</span></div>
+                    <input type="range" id="edBlurX" min="0" max="90" step="1" value="10" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>ទីតាំង Y (%)</span><span id="valBlurY">76%</span></div>
+                    <input type="range" id="edBlurY" min="0" max="90" step="1" value="76" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>ទទឹង Width (%)</span><span id="valBlurW">80%</span></div>
+                    <input type="range" id="edBlurW" min="10" max="100" step="1" value="80" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>កម្ពស់ Height (%)</span><span id="valBlurH">14%</span></div>
+                    <input type="range" id="edBlurH" min="4" max="50" step="1" value="14" />
+                  </div>
+                  <div class="ed-slider-item" style="grid-column: span 2;">
+                    <div class="ed-slider-top"><span>កម្រិតព្រិល (Strength)</span><span id="valBlurStrength">18</span></div>
+                    <input type="range" id="edBlurStrength" min="4" max="36" step="1" value="18" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tab 3: Logo -->
+              <div class="ed-pane" id="edPaneLogo">
+                <div class="ed-toggle-row" style="margin-bottom:8px;">
+                  <button class="ed-toggle-chip" id="btnEdLogoEnable">
+                    <span>🖼️ បើក Logo</span>
+                    <span class="ed-chip-badge" id="badgeEdLogo">OFF</span>
+                  </button>
+                  <button class="ed-action-btn" id="btnSelectLogo">📁 ជ្រើសរើស Logo</button>
+                </div>
+                <div class="ed-file-note" id="edLogoFileName">មិនទាន់ជ្រើសរើសរូបភាព Logo ទេ</div>
+                <div class="ed-sub-label" style="margin-top:8px;">ទីតាំង Logo</div>
+                <div class="preset-row" id="logoPosRow">
+                  <button class="preset-btn" data-logopos="top-left">លើ-ឆ្វេង</button>
+                  <button class="preset-btn active" data-logopos="top-right">លើ-ស្តាំ</button>
+                  <button class="preset-btn" data-logopos="bottom-left">ក្រោម-ឆ្វេង</button>
+                  <button class="preset-btn" data-logopos="bottom-right">ក្រោម-ស្តាំ</button>
+                </div>
+                <div class="ed-slider-grid" style="margin-top:8px;">
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>ទំហំ Logo (%)</span><span id="valLogoSize">18%</span></div>
+                    <input type="range" id="edLogoSize" min="6" max="45" step="1" value="18" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>ភាពច្បាស់ Opacity (%)</span><span id="valLogoOpacity">85%</span></div>
+                    <input type="range" id="edLogoOpacity" min="15" max="100" step="1" value="85" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tab 4: Subtitle -->
+              <div class="ed-pane" id="edPaneSubtitle">
+                <div class="ed-toggle-row" style="margin-bottom:8px;">
+                  <button class="ed-toggle-chip" id="btnEdSubEnable">
+                    <span>𝐓 បង្ហាញអក្សររត់លើវីដេអូ</span>
+                    <span class="ed-chip-badge" id="badgeEdSub">OFF</span>
+                  </button>
+                  <button class="ed-toggle-chip active" id="btnEdSubBox">
+                    <span>⬛ ផ្ទៃខាងក្រោយ</span>
+                    <span class="ed-chip-badge" id="badgeEdSubBox">ON</span>
+                  </button>
+                </div>
+                <div class="ed-slider-grid">
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>ទំហំអក្សរ (px)</span><span id="valSubSize">18px</span></div>
+                    <input type="range" id="edSubSize" min="12" max="40" step="1" value="18" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span>ទីតាំងពីក្រោម (%)</span><span id="valSubBottom">10%</span></div>
+                    <input type="range" id="edSubBottom" min="2" max="35" step="1" value="10" />
+                  </div>
+                  <div class="ed-slider-item" style="grid-column: span 2;">
+                    <div class="ed-slider-top">
+                      <span>ពណ៌អក្សរ</span>
+                      <input type="color" id="edSubColor" value="#ffffff" style="width:36px;height:20px;border:none;background:none;cursor:pointer;" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- BOTTOM (Full Width of Left+Middle): SRT Table Panel -->
+        <section class="srt-panel">
+          <div class="srt-header">
+            <div class="srt-title-wrap">
+              <span class="srt-title-icon">📄</span>
+              <span class="srt-title">តារាង SRT</span>
+              <span class="srt-count" id="srtCueCount">(0 ឃ្លា)</span>
+            </div>
+            <div class="srt-actions">
+              <button class="srt-btn srt-btn-dark" id="btnSrtPaste" title="បញ្ចូល / បម្លែងអក្សរ SRT ពី Clipboard">បម្លែងអក្សរ</button>
+              <button class="srt-btn srt-btn-teal" id="btnSrtSave" title="រក្សាទុកជាឯកសារ .SRT">រក្សាទុក .SRT</button>
+              <button class="srt-btn srt-btn-amber" id="btnSrtTranslate" title="Copy វីដេអូ + Prompt បកប្រែ (៨ តួអង្គ)">Translate</button>
+              <button class="srt-btn srt-btn-rose" id="btnSrtRecap" title="Copy វីដេអូ + Prompt បែបពន្យល់">Recap</button>
+              <button class="srt-btn srt-btn-purple" id="btnSrtDubAll" title="បំលែងសំឡេងតារាង SRT ទាំងអស់">បំលែងសំឡេង</button>
+            </div>
+          </div>
+
+          <div class="srt-table-wrap">
+            <table class="srt-table">
+              <thead>
+                <tr>
+                  <th style="width:36px;">#</th>
+                  <th style="width:128px;">ម៉ោង (TIME)</th>
+                  <th style="width:112px;">ភេទ (GENDER)</th>
+                  <th>ខ្មែរ (KHMER)</th>
+                  <th style="width:136px;">ស្ថានភាព</th>
+                </tr>
+              </thead>
+              <tbody id="srtTableBody">
+                <tr class="srt-empty-row">
+                  <td colspan="5">ចុច <b>បម្លែងអក្សរ</b> ដើម្បីទាញ SRT ពី Clipboard ឬកែសម្រួលឃ្លា</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <audio id="cueAudioPlayer" class="hidden"></audio>
+        </section>
+      </div>
+
+      <!-- RIGHT PANEL (Full Height): 9:16 Portrait Video Preview -->
+      <section class="player-panel">
+        <div class="player-frame-wrap">
+          <div class="player-9-16" id="playerContainer">
+            <video id="videoPlayer" preload="metadata" playsinline></video>
+
+            <!-- Live Video Editor Overlays -->
+            <div class="preview-blur-box hidden" id="previewBlurBox"></div>
+            <img class="preview-logo-img hidden" id="previewLogoImg" alt="Logo" />
+            <div class="preview-subtitle-box hidden" id="previewSubtitleBox"></div>
+
+            <!-- Empty state overlay -->
+            <div class="player-empty" id="playerEmpty">
+              <div class="empty-play-ring">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M8 5.14v14l11-7-11-7z"/>
+                </svg>
+              </div>
+              <div class="empty-title">មើលវីដេអូ 9:16</div>
+              <div class="empty-sub">ចុចលើវីដេអូណាមួយ ឬអូសទម្លាក់ចូល</div>
+            </div>
+
+            <!-- Top floating label overlay -->
+            <div class="player-top-hud hidden" id="playerTopHud">
+              <span class="player-video-title" id="playerTitle">វីដេអូ 01</span>
+              <span class="player-video-tag" id="playerTag">ដើម</span>
+            </div>
+
+            <!-- Click-to-pause flash indicator -->
+            <div class="player-center-btn hidden" id="playerCenterBtn">
+              <svg id="centerPlayIcon" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M8 5.14v14l11-7-11-7z"/>
+              </svg>
+            </div>
+
+            <!-- Bottom video controls HUD -->
+            <div class="player-controls" id="playerControls">
+              <div class="seek-wrap" id="seekWrap">
+                <div class="seek-track">
+                  <div class="seek-fill" id="seekFill"></div>
+                  <div class="seek-thumb" id="seekThumb"></div>
+                </div>
+              </div>
+              <div class="controls-row">
+                <button class="ctrl-icon-btn" id="btnPlayPause" title="Play / Pause">
+                  <svg id="iconPlay" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+                  <svg id="iconPause" class="hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z"/></svg>
+                </button>
+                <span class="time-readout" id="timeReadout">00:00 / 00:00</span>
+                <div class="vol-group">
+                  <button class="ctrl-icon-btn vol-btn" id="btnMute" title="Mute / Unmute">
+                    <svg id="iconVolOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/>
+                      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                    </svg>
+                    <svg id="iconVolOff" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/>
+                      <line x1="23" y1="9" x2="17" y2="15"/>
+                      <line x1="17" y1="9" x2="23" y2="15"/>
+                    </svg>
+                  </button>
+                  <input type="range" class="vol-slider" id="volumeSlider" min="0" max="1" step="0.02" value="1" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Source Toggle + Open Output Folder Footer -->
+        <div class="player-footer">
+          <div class="source-toggle hidden" id="sourceToggle">
+            <button class="src-pill" id="btnSrcOriginal" data-src="original">ដើម</button>
+            <button class="src-pill active" id="btnSrcDubbed" data-src="dubbed">Dubbed</button>
+          </div>
+          <button class="open-folder-btn" id="btnOpenFolder" title="បើកទីតាំង File">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            </svg>
+            <span>បើកទីតាំង File</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Drag & Drop Overlay -->
+    <div class="drop-overlay hidden" id="dropOverlay">
+      <div class="drop-box">
+        <div class="drop-icon">⬇</div>
+        <div class="drop-text">ទម្លាក់វីដេអូនៅទីនេះ ដើម្បីបញ្ចូលក្នុងបញ្ជី</div>
+      </div>
+    </div>
+
+    <!-- Split Chunks Modal -->
+    <div class="modal-backdrop hidden" id="splitModal">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span class="modal-title">✂️ កាត់វីដេអូជាកង់ៗ</span>
+          <button class="modal-close" id="btnCloseSplitModal">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="modal-label">ជ្រើសរើសវីដេអូដែលត្រូវកាត់៖</div>
+          <div class="split-video-list" id="splitVideoList"></div>
+
+          <div class="modal-label" style="margin-top: 12px;">រយៈពេលក្នុងមួយកង់ (នាទី)៖</div>
+          <div class="chip-row">
+            <button class="chip-btn" data-min="2">2 នាទី</button>
+            <button class="chip-btn active" data-min="3">3 នាទី</button>
+            <button class="chip-btn" data-min="5">5 នាទី</button>
+            <button class="chip-btn" data-min="10">10 នាទី</button>
+            <input type="number" class="chip-input" id="customSplitMin" min="0.5" max="120" step="0.5" value="3" placeholder="នាទី" />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn-modal-cancel" id="btnCancelSplit">បោះបង់</button>
+          <button class="btn-modal-confirm sheen-btn" id="btnConfirmSplit">ចាប់ផ្ដើមកាត់</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Paste / Edit SRT Modal -->
+    <div class="modal-backdrop hidden" id="srtModal">
+      <div class="modal-card" style="width:460px;">
+        <div class="modal-header">
+          <span class="modal-title">📄 បញ្ចូល / បម្លែងអក្សរ SRT</span>
+          <button class="modal-close" id="btnCloseSrtModal">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="modal-label">បិទភ្ជាប់អក្សរ SRT នៅទីនេះ (ឬទាញពី Clipboard)៖</div>
+          <textarea id="srtModalTextarea" class="srt-modal-textarea" placeholder="1&#10;00:00:01,000 --> 00:00:03,000&#10;(ស្រី) សួស្តី!"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button class="btn-modal-cancel" id="btnCancelSrtModal">បោះបង់</button>
+          <button class="btn-modal-confirm sheen-btn" id="btnApplySrtModal">បញ្ចូលទៅតារាង SRT</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Glass Toast Container -->
+    <div class="toast-stack" id="toastStack"></div>
+  </div>
+
+  <script src="./renderer.js"></script>
+</body>
+</html>
