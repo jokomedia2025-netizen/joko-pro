@@ -26,7 +26,7 @@ function httpsRequestJson(url, { method = 'GET', headers = {}, body = null, time
     req.on('error', reject);
     req.on('timeout', () => req.destroy(new Error('Request timeout')));
     if (body !== null) {
-      req.write(typeof body === 'string' ? body : JSON.stringify(body));
+      req.write(Buffer.isBuffer(body) || typeof body === 'string' ? body : JSON.stringify(body));
     }
     req.end();
   });
@@ -80,6 +80,65 @@ function stripCodeFences(raw) {
   return s;
 }
 
+function fmtSrtTs(sec) {
+  const msTotal = Math.max(0, Math.round((Number(sec) || 0) * 1000));
+  const h = Math.floor(msTotal / 3600000);
+  const m = Math.floor((msTotal % 3600000) / 60000);
+  const s = Math.floor((msTotal % 60000) / 1000);
+  const ms = msTotal % 1000;
+  const pad = (n, w = 2) => String(n).padStart(w, '0');
+  return `${pad(h)}:${pad(m)}:${pad(s)},${pad(ms, 3)}`;
+}
+
+async function callGroqWhisper({ apiKey, mp3Path }) {
+  const boundary = '----JokoBoundary' + Date.now().toString(36);
+  const fileBuf = fs.readFileSync(mp3Path);
+  const head = Buffer.from(
+    `--${boundary}\r\n` +
+    `Content-Disposition: form-data; name="model"\r\n\r\nwhisper-large-v3-turbo\r\n` +
+    `--${boundary}\r\n` +
+    `Content-Disposition: form-data; name="response_format"\r\n\r\nverbose_json\r\n` +
+    `--${boundary}\r\n` +
+    `Content-Disposition: form-data; name="file"; filename="audio.mp3"\r\n` +
+    `Content-Type: audio/mpeg\r\n\r\n`,
+    'utf8'
+  );
+  const tail = Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8');
+  const body = Buffer.concat([head, fileBuf, tail]);
+
+  const res = await httpsRequestJson('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': `multipart/form-data; boundary=${boundary}`,
+      'Content-Length': body.length,
+    },
+    body,
+    timeoutMs: 120000,
+  });
+  return res;
+}
+
+async function callGroqChat({ apiKey, systemPrompt, userPrompt }) {
+  const res = await httpsRequestJson('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: {
+      model: 'llama-3.3-70b-versatile',
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: 0.25,
+    },
+    timeoutMs: 120000,
+  });
+  return res?.choices?.[0]?.message?.content?.trim() || '';
+}
+
 async function autoTranslateCues({ cues = [], targetLang = 'km', apiKey = '' }) {
   const langName = targetLang === 'en' ? 'English' : 'Khmer (Cambodian)';
   const key = String(apiKey || '').trim();
@@ -95,6 +154,7 @@ async function autoTranslateCues({ cues = [], targetLang = 'km', apiKey = '' }) 
 
   const batchSize = 25;
   const out = [];
+  const isGroq = key.startsWith('gsk_');
   for (let i = 0; i < cues.length; i += batchSize) {
     const batch = cues.slice(i, i + batchSize);
     const payload = batch.map((c, idx) => ({ idx, text: c.text }));
@@ -102,18 +162,16 @@ async function autoTranslateCues({ cues = [], targetLang = 'km', apiKey = '' }) 
       `You are a professional video dubbing translator. Translate each item's 'text' into natural, ` +
       `spoken ${langName} suitable for voiceover dubbing. Keep it concise to match video timing. ` +
       `Return ONLY a valid JSON array of objects with keys "idx" and "text".`;
-    const raw = await callGemini({
-      apiKey: key,
-      systemPrompt: sysPrompt,
-      userPrompt: JSON.stringify(payload),
-    });
+    const raw = isGroq
+      ? await callGroqChat({ apiKey: key, systemPrompt: sysPrompt, userPrompt: JSON.stringify(payload) })
+      : await callGemini({ apiKey: key, systemPrompt: sysPrompt, userPrompt: JSON.stringify(payload) });
     const parsed = JSON.parse(stripCodeFences(raw));
     const map = new Map(parsed.map((item) => [item.idx, item.text]));
     batch.forEach((c, idx) => {
       out.push({ ...c, text: map.get(idx) || c.text });
     });
   }
-  return { cues: out, mode: 'gemini' };
+  return { cues: out, mode: isGroq ? 'groq' : 'gemini' };
 }
 
 function extractAudioMp3(videoPath, outMp3Path) {
@@ -143,6 +201,25 @@ async function autoTranscribeVideo({ videoPath, tempDir, apiKey, targetLang = 'k
   const mp3Path = path.join(tempDir, `transcribe_${Date.now()}.mp3`);
   try {
     await extractAudioMp3(videoPath, mp3Path);
+
+    if (key.startsWith('gsk_')) {
+      const whisperRes = await callGroqWhisper({ apiKey: key, mp3Path });
+      const segs = Array.isArray(whisperRes?.segments) ? whisperRes.segments : [];
+      if (!segs.length && whisperRes?.text) {
+        const translated = targetLang === 'km' ? await freeGoogleTranslate(whisperRes.text, 'km') : whisperRes.text;
+        return `1\n00:00:00,000 --> 00:00:05,000\n${translated}\n`;
+      }
+      const lines = [];
+      for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i];
+        const rawTxt = String(seg.text || '').trim();
+        if (!rawTxt) continue;
+        const finalTxt = targetLang === 'km' ? await freeGoogleTranslate(rawTxt, 'km') : rawTxt;
+        lines.push(`${lines.length + 1}\n${fmtSrtTs(seg.start)} --> ${fmtSrtTs(seg.end)}\n${finalTxt}`);
+      }
+      return lines.join('\n\n') + '\n';
+    }
+
     const audioBase64 = fs.readFileSync(mp3Path).toString('base64');
     const langHint =
       targetLang === 'km'
@@ -170,3 +247,4 @@ module.exports = {
   autoTranslateCues,
   autoTranscribeVideo,
 };
+
