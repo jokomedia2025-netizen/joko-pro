@@ -815,7 +815,10 @@
 
   // ================= RED CIRCLE 1: VIDEO EDITOR LOGIC =================
   const previewBlurBox = document.getElementById('previewBlurBox');
+  const previewBlurLayer = document.getElementById('previewBlurLayer');
   const previewLogoImg = document.getElementById('previewLogoImg');
+  const previewAdsImg = document.getElementById('previewAdsImg');
+  const previewAdsVideo = document.getElementById('previewAdsVideo');
   const previewSubtitleBox = document.getElementById('previewSubtitleBox');
 
   const btnEditorReset = document.getElementById('btnEditorReset');
@@ -824,6 +827,7 @@
     color: document.getElementById('edPaneColor'),
     blur: document.getElementById('edPaneBlur'),
     logo: document.getElementById('edPaneLogo'),
+    ads: document.getElementById('edPaneAds'),
     subtitle: document.getElementById('edPaneSubtitle'),
   };
 
@@ -847,6 +851,9 @@
 
   const btnEdBlurEnable = document.getElementById('btnEdBlurEnable');
   const badgeEdBlur = document.getElementById('badgeEdBlur');
+  const blurBoxChips = document.getElementById('blurBoxChips');
+  const btnAddBlurBox = document.getElementById('btnAddBlurBox');
+  const btnDelBlurBox = document.getElementById('btnDelBlurBox');
   const edBlurX = document.getElementById('edBlurX');
   const edBlurY = document.getElementById('edBlurY');
   const edBlurW = document.getElementById('edBlurW');
@@ -857,6 +864,16 @@
   const valBlurW = document.getElementById('valBlurW');
   const valBlurH = document.getElementById('valBlurH');
   const valBlurStrength = document.getElementById('valBlurStrength');
+
+  const btnEdAdsEnable = document.getElementById('btnEdAdsEnable');
+  const badgeEdAds = document.getElementById('badgeEdAds');
+  const btnSelectAds = document.getElementById('btnSelectAds');
+  const edAdsFileName = document.getElementById('edAdsFileName');
+  const adsPosBtns = document.querySelectorAll('.preset-btn[data-adspos]');
+  const edAdsSize = document.getElementById('edAdsSize');
+  const edAdsOpacity = document.getElementById('edAdsOpacity');
+  const valAdsSize = document.getElementById('valAdsSize');
+  const valAdsOpacity = document.getElementById('valAdsOpacity');
 
   const btnEdLogoEnable = document.getElementById('btnEdLogoEnable');
   const badgeEdLogo = document.getElementById('badgeEdLogo');
@@ -888,11 +905,14 @@
     flip: false,
     cropEdges: false,
     blur: { enabled: false, x: 10, y: 76, w: 80, h: 14, strength: 18 },
+    blurBoxes: [{ x: 10, y: 76, w: 80, h: 14, strength: 18 }],
     logo: { enabled: false, path: '', position: 'top-right', size: 18, opacity: 85 },
+    ads: { enabled: false, path: '', isVideo: false, position: 'bottom-center', size: 45, opacity: 95 },
     subtitle: { enabled: false, fontSize: 18, bottomPct: 10, color: '#ffffff', bgBox: true },
   });
 
   let videoEditor = DEFAULT_EDITOR();
+  let activeBlurIdx = 0;
 
   const COLOR_PRESETS = {
     original: { brightness: 0, contrast: 100, saturation: 100 },
@@ -903,7 +923,29 @@
   };
 
   function getVideoEditorPayload() {
-    return JSON.parse(JSON.stringify(videoEditor));
+    const payload = JSON.parse(JSON.stringify(videoEditor));
+    if (Array.isArray(payload.blurBoxes) && payload.blurBoxes.length > 0) {
+      payload.blur = { ...payload.blur, ...payload.blurBoxes[0] };
+    }
+    return payload;
+  }
+
+  function renderBlurBoxChips() {
+    if (!blurBoxChips) return;
+    blurBoxChips.innerHTML = '';
+    videoEditor.blurBoxes.forEach((_, idx) => {
+      const btn = document.createElement('button');
+      btn.className = `blur-chip ${idx === activeBlurIdx ? 'active' : ''}`;
+      btn.textContent = `Box ${idx + 1}`;
+      btn.addEventListener('click', () => {
+        activeBlurIdx = idx;
+        syncEditorUiAndPreview();
+      });
+      blurBoxChips.appendChild(btn);
+    });
+    if (btnDelBlurBox) {
+      btnDelBlurBox.classList.toggle('hidden', videoEditor.blurBoxes.length <= 1);
+    }
   }
 
   function setToggleVisual(btn, badge, on) {
@@ -929,17 +971,33 @@
     setToggleVisual(btnEdFlip, badgeEdFlip, videoEditor.flip);
     setToggleVisual(btnEdCrop, badgeEdCrop, videoEditor.cropEdges);
 
+    if (activeBlurIdx >= videoEditor.blurBoxes.length) activeBlurIdx = 0;
+    const activeBox = videoEditor.blurBoxes[activeBlurIdx] || videoEditor.blur;
+    videoEditor.blur.x = videoEditor.blurBoxes[0].x;
+    videoEditor.blur.y = videoEditor.blurBoxes[0].y;
+    videoEditor.blur.w = videoEditor.blurBoxes[0].w;
+    videoEditor.blur.h = videoEditor.blurBoxes[0].h;
+    videoEditor.blur.strength = videoEditor.blurBoxes[0].strength;
+
     setToggleVisual(btnEdBlurEnable, badgeEdBlur, videoEditor.blur.enabled);
-    edBlurX.value = videoEditor.blur.x;
-    edBlurY.value = videoEditor.blur.y;
-    edBlurW.value = videoEditor.blur.w;
-    edBlurH.value = videoEditor.blur.h;
-    edBlurStrength.value = videoEditor.blur.strength;
-    valBlurX.textContent = `${videoEditor.blur.x}%`;
-    valBlurY.textContent = `${videoEditor.blur.y}%`;
-    valBlurW.textContent = `${videoEditor.blur.w}%`;
-    valBlurH.textContent = `${videoEditor.blur.h}%`;
-    valBlurStrength.textContent = String(videoEditor.blur.strength);
+    renderBlurBoxChips();
+    edBlurX.value = activeBox.x;
+    edBlurY.value = activeBox.y;
+    edBlurW.value = activeBox.w;
+    edBlurH.value = activeBox.h;
+    edBlurStrength.value = activeBox.strength;
+    valBlurX.textContent = `${activeBox.x}%`;
+    valBlurY.textContent = `${activeBox.y}%`;
+    valBlurW.textContent = `${activeBox.w}%`;
+    valBlurH.textContent = `${activeBox.h}%`;
+    valBlurStrength.textContent = String(activeBox.strength);
+
+    setToggleVisual(btnEdAdsEnable, badgeEdAds, videoEditor.ads.enabled);
+    edAdsSize.value = videoEditor.ads.size;
+    edAdsOpacity.value = videoEditor.ads.opacity;
+    valAdsSize.textContent = `${videoEditor.ads.size}%`;
+    valAdsOpacity.textContent = `${videoEditor.ads.opacity}%`;
+    adsPosBtns.forEach((b) => b.classList.toggle('active', b.dataset.adspos === videoEditor.ads.position));
 
     setToggleVisual(btnEdLogoEnable, badgeEdLogo, videoEditor.logo.enabled);
     edLogoSize.value = videoEditor.logo.size;
@@ -967,18 +1025,71 @@
     const scaleX = videoEditor.flip ? -totalScale : totalScale;
     videoPlayer.style.transform = `scale(${scaleX.toFixed(3)}, ${totalScale.toFixed(3)})`;
 
-    // Live Blur overlay
+    // Live Multi-Blur overlays
+    if (previewBlurLayer) {
+      previewBlurLayer.querySelectorAll('.preview-blur-box-extra').forEach((el) => el.remove());
+    }
     if (videoEditor.blur.enabled) {
+      const boxes = videoEditor.blurBoxes;
+      const b0 = boxes[0] || videoEditor.blur;
       previewBlurBox.classList.remove('hidden');
-      previewBlurBox.style.left = `${videoEditor.blur.x}%`;
-      previewBlurBox.style.top = `${videoEditor.blur.y}%`;
-      previewBlurBox.style.width = `${videoEditor.blur.w}%`;
-      previewBlurBox.style.height = `${videoEditor.blur.h}%`;
-      const blurPx = Math.max(4, Math.round(videoEditor.blur.strength * 0.7));
-      previewBlurBox.style.backdropFilter = `blur(${blurPx}px)`;
-      previewBlurBox.style.webkitBackdropFilter = `blur(${blurPx}px)`;
+      previewBlurBox.style.left = `${b0.x}%`;
+      previewBlurBox.style.top = `${b0.y}%`;
+      previewBlurBox.style.width = `${b0.w}%`;
+      previewBlurBox.style.height = `${b0.h}%`;
+      const blurPx0 = Math.max(4, Math.round(b0.strength * 0.7));
+      previewBlurBox.style.backdropFilter = `blur(${blurPx0}px)`;
+      previewBlurBox.style.webkitBackdropFilter = `blur(${blurPx0}px)`;
+
+      if (previewBlurLayer && boxes.length > 1) {
+        for (let i = 1; i < boxes.length; i++) {
+          const bx = boxes[i];
+          const div = document.createElement('div');
+          div.className = 'preview-blur-box-extra';
+          div.style.left = `${bx.x}%`;
+          div.style.top = `${bx.y}%`;
+          div.style.width = `${bx.w}%`;
+          div.style.height = `${bx.h}%`;
+          const px = Math.max(4, Math.round(bx.strength * 0.7));
+          div.style.backdropFilter = `blur(${px}px)`;
+          div.style.webkitBackdropFilter = `blur(${px}px)`;
+          previewBlurLayer.appendChild(div);
+        }
+      }
     } else {
       previewBlurBox.classList.add('hidden');
+    }
+
+    // Live Ads / Banner overlay
+    const applyAdsPos = (el) => {
+      const pos = videoEditor.ads.position || 'bottom-center';
+      el.style.width = `${videoEditor.ads.size}%`;
+      el.style.opacity = String(videoEditor.ads.opacity / 100);
+      el.style.top = pos.startsWith('top') ? '10px' : 'auto';
+      el.style.bottom = pos.startsWith('bottom') ? '10px' : 'auto';
+      if (pos.endsWith('center')) {
+        el.style.left = '50%';
+        el.style.right = 'auto';
+        el.style.transform = 'translateX(-50%)';
+      } else {
+        el.style.transform = 'none';
+        el.style.left = pos.endsWith('left') ? '10px' : 'auto';
+        el.style.right = pos.endsWith('right') ? '10px' : 'auto';
+      }
+    };
+    if (videoEditor.ads.enabled && videoEditor.ads.path) {
+      if (videoEditor.ads.isVideo) {
+        previewAdsImg.classList.add('hidden');
+        previewAdsVideo.classList.remove('hidden');
+        applyAdsPos(previewAdsVideo);
+      } else {
+        previewAdsVideo.classList.add('hidden');
+        previewAdsImg.classList.remove('hidden');
+        applyAdsPos(previewAdsImg);
+      }
+    } else {
+      previewAdsImg.classList.add('hidden');
+      previewAdsVideo.classList.add('hidden');
     }
 
     // Live Logo overlay
@@ -1045,6 +1156,19 @@
     videoEditor.blur.enabled = !videoEditor.blur.enabled;
     syncEditorUiAndPreview();
   });
+  btnAddBlurBox.addEventListener('click', () => {
+    videoEditor.blur.enabled = true;
+    const offset = (videoEditor.blurBoxes.length * 8) % 50;
+    videoEditor.blurBoxes.push({ x: 10, y: Math.max(8, 16 + offset), w: 80, h: 12, strength: 18 });
+    activeBlurIdx = videoEditor.blurBoxes.length - 1;
+    syncEditorUiAndPreview();
+  });
+  btnDelBlurBox.addEventListener('click', () => {
+    if (videoEditor.blurBoxes.length <= 1) return;
+    videoEditor.blurBoxes.splice(activeBlurIdx, 1);
+    activeBlurIdx = Math.max(0, activeBlurIdx - 1);
+    syncEditorUiAndPreview();
+  });
   [
     [edBlurX, 'x'],
     [edBlurY, 'y'],
@@ -1053,9 +1177,49 @@
     [edBlurStrength, 'strength'],
   ].forEach(([el, key]) => {
     el.addEventListener('input', () => {
-      videoEditor.blur[key] = Number(el.value);
+      const box = videoEditor.blurBoxes[activeBlurIdx] || videoEditor.blur;
+      box[key] = Number(el.value);
       syncEditorUiAndPreview();
     });
+  });
+
+  btnEdAdsEnable.addEventListener('click', () => {
+    videoEditor.ads.enabled = !videoEditor.ads.enabled;
+    if (videoEditor.ads.enabled && !videoEditor.ads.path) {
+      showToast(t('noAdsSelected'), 'warning', 2800);
+    }
+    syncEditorUiAndPreview();
+  });
+  btnSelectAds.addEventListener('click', async () => {
+    const fp = await api.selectAds();
+    if (!fp) return;
+    videoEditor.ads.path = fp;
+    videoEditor.ads.isVideo = /\.(mp4|mov|webm|mkv|avi)$/i.test(fp);
+    videoEditor.ads.enabled = true;
+    edAdsFileName.textContent = fp.split(/[\\/]/).pop();
+    const url = api.toMediaUrl(fp);
+    if (videoEditor.ads.isVideo) {
+      previewAdsImg.removeAttribute('src');
+      previewAdsVideo.src = url;
+    } else {
+      previewAdsVideo.removeAttribute('src');
+      previewAdsImg.src = url;
+    }
+    syncEditorUiAndPreview();
+  });
+  adsPosBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      videoEditor.ads.position = btn.dataset.adspos;
+      syncEditorUiAndPreview();
+    });
+  });
+  edAdsSize.addEventListener('input', () => {
+    videoEditor.ads.size = Number(edAdsSize.value);
+    syncEditorUiAndPreview();
+  });
+  edAdsOpacity.addEventListener('input', () => {
+    videoEditor.ads.opacity = Number(edAdsOpacity.value);
+    syncEditorUiAndPreview();
   });
 
   btnEdLogoEnable.addEventListener('click', () => {
@@ -1115,8 +1279,12 @@
 
   btnEditorReset.addEventListener('click', () => {
     videoEditor = DEFAULT_EDITOR();
-    edLogoFileName.textContent = 'មិនទាន់ជ្រើសរើសរូបភាព Logo ទេ';
+    activeBlurIdx = 0;
+    edLogoFileName.textContent = t('noLogoSelected');
+    edAdsFileName.textContent = t('noAdsSelected');
     previewLogoImg.removeAttribute('src');
+    previewAdsImg.removeAttribute('src');
+    previewAdsVideo.removeAttribute('src');
     presetBtns.forEach((b) => b.classList.toggle('active', b.dataset.preset === 'original'));
     syncEditorUiAndPreview();
     showToast('បានកំណត់ Video Editor ទៅដើមវិញ', 'info', 2000);
@@ -1456,6 +1624,107 @@
     srtCues.forEach((c) => { c.status = sel.status === 'done' ? 'done' : 'err'; });
     renderSrtTable();
   });
+
+  // ================= AUTO SRT, AUTO TRANSLATE & AI SETTINGS =================
+  const btnAutoSrt = document.getElementById('btnAutoSrt');
+  const btnAutoTranslate = document.getElementById('btnAutoTranslate');
+  const btnAiSettings = document.getElementById('btnAiSettings');
+  const aiSettingsModal = document.getElementById('aiSettingsModal');
+  const aiGeminiKeyInput = document.getElementById('aiGeminiKeyInput');
+  const btnCloseAiModal = document.getElementById('btnCloseAiModal');
+  const btnCancelAiModal = document.getElementById('btnCancelAiModal');
+  const btnSaveAiModal = document.getElementById('btnSaveAiModal');
+
+  async function openAiSettingsModal() {
+    try {
+      const s = await api.getAiSettings();
+      aiGeminiKeyInput.value = (s && s.geminiApiKey) || '';
+    } catch {}
+    aiSettingsModal.classList.remove('hidden');
+  }
+  function closeAiSettingsModal() {
+    aiSettingsModal.classList.add('hidden');
+  }
+  if (btnAiSettings) btnAiSettings.addEventListener('click', openAiSettingsModal);
+  if (btnCloseAiModal) btnCloseAiModal.addEventListener('click', closeAiSettingsModal);
+  if (btnCancelAiModal) btnCancelAiModal.addEventListener('click', closeAiSettingsModal);
+  if (btnSaveAiModal) {
+    btnSaveAiModal.addEventListener('click', async () => {
+      await api.saveAiSettings({ geminiApiKey: aiGeminiKeyInput.value.trim() });
+      closeAiSettingsModal();
+      showToast(t('aiSavedToast'), 'success', 2600);
+    });
+  }
+
+  if (btnAutoSrt) {
+    btnAutoSrt.addEventListener('click', async () => {
+      const sel = getSelectedVideoItem();
+      if (!sel) {
+        showToast(t('selectVideoFirst'), 'warning', 2800);
+        return;
+      }
+      const origLabel = btnAutoSrt.textContent;
+      btnAutoSrt.disabled = true;
+      btnAutoSrt.textContent = '...';
+      try {
+        const lang = window.jokoI18n ? window.jokoI18n.getLang() : 'km';
+        const res = await api.autoSrt({ videoPath: sel.path, targetLang: lang });
+        if (!res || !res.ok) {
+          if (res && res.error === 'MISSING_API_KEY') {
+            showToast(t('needGeminiKeyToast'), 'warning', 3600);
+            openAiSettingsModal();
+          } else {
+            showToast(`${t('autoSrtFailToast')}: ${(res && res.error) || 'Error'}`, 'error', 4000);
+          }
+          return;
+        }
+        const ok = await loadSrtIntoTable(res.srtText);
+        if (ok) {
+          showToast(t('autoSrtOkToast', { n: srtCues.length }), 'success', 3200);
+        } else {
+          showToast(t('autoSrtFailToast'), 'warning', 3200);
+        }
+      } finally {
+        btnAutoSrt.disabled = false;
+        btnAutoSrt.textContent = origLabel;
+      }
+    });
+  }
+
+  if (btnAutoTranslate) {
+    btnAutoTranslate.addEventListener('click', async () => {
+      if (!srtCues.length) {
+        showToast(t('needSrtFirstToast'), 'warning', 2800);
+        return;
+      }
+      const origLabel = btnAutoTranslate.textContent;
+      btnAutoTranslate.disabled = true;
+      btnAutoTranslate.textContent = '...';
+      try {
+        const lang = window.jokoI18n ? window.jokoI18n.getLang() : 'km';
+        const res = await api.autoTranslate({
+          cues: srtCues.map((c) => ({ index: c.index, text: c.text })),
+          targetLang: lang,
+        });
+        if (!res || !res.ok || !Array.isArray(res.cues)) {
+          showToast(`${t('autoTransFailToast')}: ${(res && res.error) || 'Error'}`, 'error', 4000);
+          return;
+        }
+        res.cues.forEach((item, i) => {
+          if (srtCues[i]) {
+            srtCues[i].text = item.text;
+            srtCues[i].audioUrl = '';
+            srtCues[i].status = 'pending';
+          }
+        });
+        renderSrtTable();
+        showToast(t('autoTransOkToast'), 'success', 3000);
+      } finally {
+        btnAutoTranslate.disabled = false;
+        btnAutoTranslate.textContent = origLabel;
+      }
+    });
+  }
 
   syncEditorUiAndPreview();
 

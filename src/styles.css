@@ -1448,6 +1448,87 @@ body {
   outline: none;
   user-select: text;
 }
+
+/* ================= MULTI-BLUR, ADS OVERLAY & AUTO AI ================= */
+.blur-box-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.blur-box-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.blur-chip {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-family: var(--font-khmer);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.blur-chip.active {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: rgba(56, 189, 248, 0.75);
+  color: #fff;
+}
+
+.blur-add-btn {
+  padding: 3px 9px;
+  font-size: 10.5px;
+}
+
+.blur-del-btn {
+  padding: 3px 8px;
+  font-size: 10.5px;
+  border-color: rgba(244, 63, 94, 0.5);
+  background: rgba(244, 63, 94, 0.2);
+  color: #fda4af;
+}
+
+.preview-blur-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.preview-blur-box-extra {
+  position: absolute;
+  border: 1.5px dashed rgba(56, 189, 248, 0.7);
+  background: rgba(15, 23, 42, 0.22);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.preview-ads-media {
+  position: absolute;
+  pointer-events: none;
+  z-index: 6;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.srt-btn-cyan {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.85), rgba(14, 165, 233, 0.85));
+  color: #fff;
+}
+
+.srt-btn-indigo {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.85), rgba(139, 92, 246, 0.85));
+  color: #fff;
+}
 .upd-repo-input:focus { border-color: rgba(129, 140, 248, 0.7); }
 
 /* ================= QUEUE & SRT & EDITOR ALIGNMENT ================= */
@@ -1675,6 +1756,87 @@ body {
   line-height: 1.35;
   outline: none;
   user-select: text;
+}
+
+/* ================= MULTI-BLUR, ADS OVERLAY & AUTO AI ================= */
+.blur-box-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.blur-box-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.blur-chip {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-family: var(--font-khmer);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.blur-chip.active {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: rgba(56, 189, 248, 0.75);
+  color: #fff;
+}
+
+.blur-add-btn {
+  padding: 3px 9px;
+  font-size: 10.5px;
+}
+
+.blur-del-btn {
+  padding: 3px 8px;
+  font-size: 10.5px;
+  border-color: rgba(244, 63, 94, 0.5);
+  background: rgba(244, 63, 94, 0.2);
+  color: #fda4af;
+}
+
+.preview-blur-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.preview-blur-box-extra {
+  position: absolute;
+  border: 1.5px dashed rgba(56, 189, 248, 0.7);
+  background: rgba(15, 23, 42, 0.22);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.preview-ads-media {
+  position: absolute;
+  pointer-events: none;
+  z-index: 6;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.srt-btn-cyan {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.85), rgba(14, 165, 233, 0.85));
+  color: #fff;
+}
+
+.srt-btn-indigo {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.85), rgba(139, 92, 246, 0.85));
+  color: #fff;
 }
 .srt-text-input:focus {
   border-color: rgba(168, 85, 247, 0.6);
@@ -1928,4 +2090,85 @@ body {
   resize: vertical;
   outline: none;
   user-select: text;
+}
+
+/* ================= MULTI-BLUR, ADS OVERLAY & AUTO AI ================= */
+.blur-box-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.blur-box-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.blur-chip {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-family: var(--font-khmer);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.blur-chip.active {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: rgba(56, 189, 248, 0.75);
+  color: #fff;
+}
+
+.blur-add-btn {
+  padding: 3px 9px;
+  font-size: 10.5px;
+}
+
+.blur-del-btn {
+  padding: 3px 8px;
+  font-size: 10.5px;
+  border-color: rgba(244, 63, 94, 0.5);
+  background: rgba(244, 63, 94, 0.2);
+  color: #fda4af;
+}
+
+.preview-blur-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.preview-blur-box-extra {
+  position: absolute;
+  border: 1.5px dashed rgba(56, 189, 248, 0.7);
+  background: rgba(15, 23, 42, 0.22);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.preview-ads-media {
+  position: absolute;
+  pointer-events: none;
+  z-index: 6;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.srt-btn-cyan {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.85), rgba(14, 165, 233, 0.85));
+  color: #fff;
+}
+
+.srt-btn-indigo {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.85), rgba(139, 92, 246, 0.85));
+  color: #fff;
 }

@@ -241,11 +241,12 @@ function hasActiveVideoEdits(videoEditor, subtitleSrtPath) {
   if (videoEditor.flip || videoEditor.cropEdges) return true;
   if (videoEditor.blur && videoEditor.blur.enabled) return true;
   if (videoEditor.logo && videoEditor.logo.enabled && videoEditor.logo.path && fs.existsSync(videoEditor.logo.path)) return true;
+  if (videoEditor.ads && videoEditor.ads.enabled && videoEditor.ads.path && fs.existsSync(videoEditor.ads.path)) return true;
   if (videoEditor.subtitle && videoEditor.subtitle.enabled && subtitleSrtPath && fs.existsSync(subtitleSrtPath)) return true;
   return false;
 }
 
-function buildVideoFilterGraph({ videoEditor, subtitleSrtPath, logoInputIndex, meta }) {
+function buildVideoFilterGraph({ videoEditor, subtitleSrtPath, logoInputIndex, adsInputIndex, adsIsLooping, meta }) {
   const ed = videoEditor || {};
   const chain = [];
 
@@ -288,17 +289,20 @@ function buildVideoFilterGraph({ videoEditor, subtitleSrtPath, logoInputIndex, m
   }
 
   if (ed.blur && ed.blur.enabled) {
-    const bx = Math.max(0, Math.min(0.95, (Number(ed.blur.x) || 0) / 100));
-    const by = Math.max(0, Math.min(0.95, (Number(ed.blur.y) || 0) / 100));
-    const bw = Math.max(0.05, Math.min(1.0 - bx, (Number(ed.blur.w) || 50) / 100));
-    const bh = Math.max(0.05, Math.min(1.0 - by, (Number(ed.blur.h) || 15) / 100));
-    const strength = Math.max(2, Math.min(40, Math.round(Number(ed.blur.strength) || 16)));
-    filterParts.push(
-      `[${curLabel}]split[vbase][vmask];` +
-      `[vmask]crop=w=max(4\\,trunc(iw*${bw.toFixed(3)}/2)*2):h=max(4\\,trunc(ih*${bh.toFixed(3)}/2)*2):x=trunc(iw*${bx.toFixed(3)}):y=trunc(ih*${by.toFixed(3)}),boxblur=${strength}:1[vblurred];` +
-      `[vbase][vblurred]overlay=x=trunc(W*${bx.toFixed(3)}):y=trunc(H*${by.toFixed(3)})[vblur_out]`
-    );
-    curLabel = 'vblur_out';
+    const boxes = Array.isArray(ed.blurBoxes) && ed.blurBoxes.length > 0 ? ed.blurBoxes : [ed.blur];
+    boxes.forEach((box, idx) => {
+      const bx = Math.max(0, Math.min(0.95, (Number(box.x) || 0) / 100));
+      const by = Math.max(0, Math.min(0.95, (Number(box.y) || 0) / 100));
+      const bw = Math.max(0.05, Math.min(1.0 - bx, (Number(box.w) || 50) / 100));
+      const bh = Math.max(0.05, Math.min(1.0 - by, (Number(box.h) || 15) / 100));
+      const strength = Math.max(2, Math.min(40, Math.round(Number(box.strength) || 16)));
+      filterParts.push(
+        `[${curLabel}]split[vbase_${idx}][vmask_${idx}];` +
+        `[vmask_${idx}]crop=w=max(4\\,trunc(iw*${bw.toFixed(3)}/2)*2):h=max(4\\,trunc(ih*${bh.toFixed(3)}/2)*2):x=trunc(iw*${bx.toFixed(3)}):y=trunc(ih*${by.toFixed(3)}),boxblur=${strength}:1[vblurred_${idx}];` +
+        `[vbase_${idx}][vblurred_${idx}]overlay=x=trunc(W*${bx.toFixed(3)}):y=trunc(H*${by.toFixed(3)})[vblur_out_${idx}]`
+      );
+      curLabel = `vblur_out_${idx}`;
+    });
   }
 
   if (logoInputIndex !== null && ed.logo && ed.logo.enabled) {
@@ -318,6 +322,28 @@ function buildVideoFilterGraph({ videoEditor, subtitleSrtPath, logoInputIndex, m
       `[${curLabel}][vlogo]overlay=${posExpr}[vlogo_out]`
     );
     curLabel = 'vlogo_out';
+  }
+
+  if (adsInputIndex !== null && adsInputIndex !== undefined && ed.ads && ed.ads.enabled) {
+    const vidW = (meta && meta.width) || 720;
+    const sizePct = Math.max(10, Math.min(100, Number(ed.ads.size) || 40));
+    const adsW = Math.max(32, Math.round((vidW * sizePct) / 100 / 2) * 2);
+    const alpha = Math.max(0.1, Math.min(1.0, (Number(ed.ads.opacity) || 95) / 100));
+    const posMap = {
+      'top-left': 'x=16:y=16',
+      'top-center': 'x=(W-w)/2:y=16',
+      'top-right': 'x=W-w-16:y=16',
+      'bottom-left': 'x=16:y=H-h-16',
+      'bottom-center': 'x=(W-w)/2:y=H-h-16',
+      'bottom-right': 'x=W-w-16:y=H-h-16',
+    };
+    const posExpr = posMap[ed.ads.position] || posMap['bottom-center'];
+    const shortestOpt = adsIsLooping ? ':shortest=1' : '';
+    filterParts.push(
+      `[${adsInputIndex}:v]format=rgba,colorchannelmixer=aa=${alpha.toFixed(2)},scale=${adsW}:-1[vads];` +
+      `[${curLabel}][vads]overlay=${posExpr}${shortestOpt}[vads_out]`
+    );
+    curLabel = 'vads_out';
   }
 
   if (ed.subtitle && ed.subtitle.enabled && subtitleSrtPath && fs.existsSync(subtitleSrtPath)) {
@@ -363,16 +389,34 @@ async function muxVoiceOnly(videoPath, voiceWavPath, outMp4Path, options = {}) {
   }
 
   const args = ['-y', '-i', videoPath, '-i', voiceWavPath];
+  let nextIdx = 2;
   let logoInputIndex = null;
   if (videoEditor && videoEditor.logo && videoEditor.logo.enabled && videoEditor.logo.path && fs.existsSync(videoEditor.logo.path)) {
-    logoInputIndex = 2;
+    logoInputIndex = nextIdx++;
     args.push('-i', videoEditor.logo.path);
+  }
+  let adsInputIndex = null;
+  let adsIsLooping = false;
+  if (videoEditor && videoEditor.ads && videoEditor.ads.enabled && videoEditor.ads.path && fs.existsSync(videoEditor.ads.path)) {
+    adsInputIndex = nextIdx++;
+    const p = videoEditor.ads.path;
+    if (/\.gif$/i.test(p)) {
+      adsIsLooping = true;
+      args.push('-ignore_loop', '0', '-i', p);
+    } else if (/\.(mp4|mov|webm|mkv|avi)$/i.test(p)) {
+      adsIsLooping = true;
+      args.push('-stream_loop', '-1', '-i', p);
+    } else {
+      args.push('-i', p);
+    }
   }
 
   const { filterParts, videoOutLabel } = buildVideoFilterGraph({
     videoEditor,
     subtitleSrtPath,
     logoInputIndex,
+    adsInputIndex,
+    adsIsLooping,
     meta,
   });
 
@@ -428,16 +472,34 @@ async function muxVoiceWithBgm(videoPath, voiceWavPath, bgmWavPath, bgmVolume, o
   }
 
   const args = ['-y', '-i', videoPath, '-i', voiceWavPath, '-i', bgmWavPath];
+  let nextIdx = 3;
   let logoInputIndex = null;
   if (videoEditor && videoEditor.logo && videoEditor.logo.enabled && videoEditor.logo.path && fs.existsSync(videoEditor.logo.path)) {
-    logoInputIndex = 3;
+    logoInputIndex = nextIdx++;
     args.push('-i', videoEditor.logo.path);
+  }
+  let adsInputIndex = null;
+  let adsIsLooping = false;
+  if (videoEditor && videoEditor.ads && videoEditor.ads.enabled && videoEditor.ads.path && fs.existsSync(videoEditor.ads.path)) {
+    adsInputIndex = nextIdx++;
+    const p = videoEditor.ads.path;
+    if (/\.gif$/i.test(p)) {
+      adsIsLooping = true;
+      args.push('-ignore_loop', '0', '-i', p);
+    } else if (/\.(mp4|mov|webm|mkv|avi)$/i.test(p)) {
+      adsIsLooping = true;
+      args.push('-stream_loop', '-1', '-i', p);
+    } else {
+      args.push('-i', p);
+    }
   }
 
   const { filterParts, videoOutLabel } = buildVideoFilterGraph({
     videoEditor,
     subtitleSrtPath,
     logoInputIndex,
+    adsInputIndex,
+    adsIsLooping,
     meta,
   });
 

@@ -7,6 +7,7 @@ const { probeVideo, splitVideoIntoChunks, mergeVideos } = require('./src/media')
 const { runDubbingPipeline, synthesizeSingleCue, shutdownTtsWorker } = require('./src/dubbing');
 const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
+const { autoTranslateCues, autoTranscribeVideo } = require('./src/auto_ai');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -348,6 +349,59 @@ function registerIpc() {
     });
     if (res.canceled || !res.filePaths.length) return '';
     return res.filePaths[0];
+  });
+
+  ipcMain.handle('dialog:selectAds', async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'ជ្រើសរើស Ads / Banner (GIF, Image, Video)',
+      properties: ['openFile'],
+      filters: [{ name: 'Media', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'mov', 'webm'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return '';
+    return res.filePaths[0];
+  });
+
+  const AI_SETTINGS_PATH = path.join(TEMP_DIR, 'ai_settings.json');
+  function readAiSettings() {
+    try {
+      if (fs.existsSync(AI_SETTINGS_PATH)) {
+        return JSON.parse(fs.readFileSync(AI_SETTINGS_PATH, 'utf8'));
+      }
+    } catch {}
+    return { geminiApiKey: '' };
+  }
+
+  ipcMain.handle('ai:getSettings', () => readAiSettings());
+  ipcMain.handle('ai:saveSettings', (_evt, settings) => {
+    fs.mkdirSync(TEMP_DIR, { recursive: true });
+    const next = { geminiApiKey: String(settings?.geminiApiKey || '').trim() };
+    fs.writeFileSync(AI_SETTINGS_PATH, JSON.stringify(next, null, 2), 'utf8');
+    return next;
+  });
+
+  ipcMain.handle('ai:autoTranslate', async (_evt, { cues, targetLang }) => {
+    try {
+      const { geminiApiKey } = readAiSettings();
+      const res = await autoTranslateCues({ cues, targetLang: targetLang || 'km', apiKey: geminiApiKey });
+      return { ok: true, ...res };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('ai:autoSrt', async (_evt, { videoPath, targetLang }) => {
+    try {
+      const { geminiApiKey } = readAiSettings();
+      const srtText = await autoTranscribeVideo({
+        videoPath,
+        tempDir: TEMP_DIR,
+        apiKey: geminiApiKey,
+        targetLang: targetLang || 'km',
+      });
+      return { ok: true, srtText };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
   });
 
   ipcMain.handle('dub:synthCue', async (_evt, payload) => {

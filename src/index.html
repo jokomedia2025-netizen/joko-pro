@@ -128,6 +128,7 @@
               <button class="editor-tab active" data-edtab="color" data-i18n="tabColor">☀️ ពណ៌ &amp; Crop</button>
               <button class="editor-tab" data-edtab="blur" data-i18n="tabBlur">💧 Blur / Mask</button>
               <button class="editor-tab" data-edtab="logo" data-i18n="tabLogo">🖼️ Logo</button>
+              <button class="editor-tab" data-edtab="ads" data-i18n="tabAds">📢 Ads</button>
               <button class="editor-tab" data-edtab="subtitle" data-i18n="tabSubtitle">𝐓 Subtitle</button>
             </div>
 
@@ -184,11 +185,16 @@
 
               <!-- Tab 2: Blur / Mask -->
               <div class="ed-pane" id="edPaneBlur">
-                <div class="ed-toggle-row" style="margin-bottom:8px;">
+                <div class="ed-toggle-row" style="margin-bottom:6px;">
                   <button class="ed-toggle-chip" id="btnEdBlurEnable">
                     <span data-i18n="blurEnableLabel">💧 បើក Blur / Mask បិទអក្សរចិន</span>
                     <span class="ed-chip-badge" id="badgeEdBlur">OFF</span>
                   </button>
+                </div>
+                <div class="blur-box-bar">
+                  <div class="blur-box-chips" id="blurBoxChips"></div>
+                  <button class="ed-action-btn blur-add-btn" id="btnAddBlurBox" data-i18n="addBlurBoxBtn">+ បន្ថែមប្រអប់</button>
+                  <button class="ed-action-btn blur-del-btn hidden" id="btnDelBlurBox" title="លុបប្រអប់នេះ">✕</button>
                 </div>
                 <div class="ed-slider-grid">
                   <div class="ed-slider-item">
@@ -243,6 +249,37 @@
                 </div>
               </div>
 
+              <!-- Tab 3.5: Ads / Banner Overlay -->
+              <div class="ed-pane" id="edPaneAds">
+                <div class="ed-toggle-row" style="margin-bottom:8px;">
+                  <button class="ed-toggle-chip" id="btnEdAdsEnable">
+                    <span data-i18n="adsEnableLabel">📢 បើក Ads / Banner</span>
+                    <span class="ed-chip-badge" id="badgeEdAds">OFF</span>
+                  </button>
+                  <button class="ed-action-btn" id="btnSelectAds" data-i18n="selectAdsBtn">📁 ជ្រើសរើស Ads</button>
+                </div>
+                <div class="ed-file-note" id="edAdsFileName" data-i18n="noAdsSelected">មិនទាន់ជ្រើសរើស Ads (GIF / រូបភាព / Video) ទេ</div>
+                <div class="ed-sub-label" style="margin-top:8px;" data-i18n="adsPosLabel">ទីតាំង Ads</div>
+                <div class="preset-row" id="adsPosRow">
+                  <button class="preset-btn" data-adspos="top-left" data-i18n="posTopLeft">លើ-ឆ្វេង</button>
+                  <button class="preset-btn" data-adspos="top-center" data-i18n="posTopCenter">លើ-កណ្តាល</button>
+                  <button class="preset-btn" data-adspos="top-right" data-i18n="posTopRight">លើ-ស្តាំ</button>
+                  <button class="preset-btn" data-adspos="bottom-left" data-i18n="posBottomLeft">ក្រោម-ឆ្វេង</button>
+                  <button class="preset-btn active" data-adspos="bottom-center" data-i18n="posBottomCenter">ក្រោម-កណ្តាល</button>
+                  <button class="preset-btn" data-adspos="bottom-right" data-i18n="posBottomRight">ក្រោម-ស្តាំ</button>
+                </div>
+                <div class="ed-slider-grid" style="margin-top:8px;">
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span data-i18n="adsSizeLabel">ទំហំ Ads (%)</span><span id="valAdsSize">45%</span></div>
+                    <input type="range" id="edAdsSize" min="10" max="100" step="1" value="45" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span data-i18n="adsOpacityLabel">ភាពច្បាស់ Opacity (%)</span><span id="valAdsOpacity">95%</span></div>
+                    <input type="range" id="edAdsOpacity" min="15" max="100" step="1" value="95" />
+                  </div>
+                </div>
+              </div>
+
               <!-- Tab 4: Subtitle -->
               <div class="ed-pane" id="edPaneSubtitle">
                 <div class="ed-toggle-row" style="margin-bottom:8px;">
@@ -289,6 +326,9 @@
               <button class="srt-btn srt-btn-teal" id="btnSrtSave" data-i18n-title="srtSaveTitle" data-i18n="srtSaveBtn" title="រក្សាទុកជាឯកសារ .SRT">រក្សាទុក .SRT</button>
               <button class="srt-btn srt-btn-amber" id="btnSrtTranslate" data-i18n-title="srtTranslateTitle" title="Copy វីដេអូ + Prompt បកប្រែ (៨ តួអង្គ)">Translate</button>
               <button class="srt-btn srt-btn-rose" id="btnSrtRecap" data-i18n-title="srtRecapTitle" title="Copy វីដេអូ + Prompt បែបពន្យល់">Recap</button>
+              <button class="srt-btn srt-btn-cyan" id="btnAutoSrt" data-i18n-title="autoSrtTitle" title="ដកស្រង់អក្សរពីវីដេអូដោយស្វ័យប្រវត្តិ (Gemini AI)">✨ Auto SRT</button>
+              <button class="srt-btn srt-btn-indigo" id="btnAutoTranslate" data-i18n-title="autoTranslateTitle" title="បកប្រែតារាង SRT ដោយស្វ័យប្រវត្តិក្នុងកម្មវិធី">🌐 Auto Trans</button>
+              <button class="srt-btn srt-btn-dark" id="btnAiSettings" data-i18n-title="aiSettingsTitle" title="កំណត់ Gemini API Key">⚙️</button>
               <button class="srt-btn srt-btn-purple" id="btnSrtDubAll" data-i18n-title="srtDubAllTitle" data-i18n="srtDubAllBtn" title="បំលែងសំឡេងតារាង SRT ទាំងអស់">បំលែងសំឡេង</button>
             </div>
           </div>
@@ -322,8 +362,12 @@
             <video id="videoPlayer" preload="metadata" playsinline></video>
 
             <!-- Live Video Editor Overlays -->
-            <div class="preview-blur-box hidden" id="previewBlurBox"></div>
+            <div class="preview-blur-layer" id="previewBlurLayer">
+              <div class="preview-blur-box hidden" id="previewBlurBox"></div>
+            </div>
             <img class="preview-logo-img hidden" id="previewLogoImg" alt="Logo" />
+            <img class="preview-ads-media hidden" id="previewAdsImg" alt="Ads" />
+            <video class="preview-ads-media hidden" id="previewAdsVideo" autoplay loop muted playsinline></video>
             <div class="preview-subtitle-box hidden" id="previewSubtitleBox"></div>
 
             <!-- Empty state overlay -->
@@ -450,6 +494,25 @@
         <div class="modal-footer">
           <button class="btn-modal-cancel" id="btnCancelSrtModal" data-i18n="cancelBtn">បោះបង់</button>
           <button class="btn-modal-confirm sheen-btn" id="btnApplySrtModal" data-i18n="applySrtBtn">បញ្ចូលទៅតារាង SRT</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Settings Modal -->
+    <div class="modal-backdrop hidden" id="aiSettingsModal">
+      <div class="modal-card" style="width:420px;">
+        <div class="modal-header">
+          <span class="modal-title" data-i18n="aiModalTitle">⚙️ កំណត់ AI Auto (Gemini API Key)</span>
+          <button class="modal-close" id="btnCloseAiModal">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="modal-label" data-i18n="aiModalLabel">Gemini API Key (សម្រាប់ ✨ Auto SRT និងបកប្រែ AI ច្បាស់)៖</div>
+          <input type="password" id="aiGeminiKeyInput" class="chip-input" style="width:100%;text-align:left;padding:8px 10px;" placeholder="AIza..." />
+          <div class="ed-file-note" style="margin-top:8px;" data-i18n="aiModalHint">ចំណាំ៖ 🌐 Auto Trans អាចប្រើដោយឥតគិតថ្លៃបានទោះមិនមាន API Key ក៏ដោយ។</div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn-modal-cancel" id="btnCancelAiModal" data-i18n="cancelBtn">បោះបង់</button>
+          <button class="btn-modal-confirm sheen-btn" id="btnSaveAiModal" data-i18n="saveAiBtn">រក្សាទុក</button>
         </div>
       </div>
     </div>

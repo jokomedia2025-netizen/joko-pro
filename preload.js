@@ -26,6 +26,11 @@ contextBridge.exposeInMainWorld('joko', {
   parseSrtText: (rawText) => ipcRenderer.invoke('srt:parseText', rawText),
   saveSrtFile: (payload) => ipcRenderer.invoke('srt:saveFile', payload),
   selectLogo: () => ipcRenderer.invoke('dialog:selectLogo'),
+  selectAds: () => ipcRenderer.invoke('dialog:selectAds'),
+  getAiSettings: () => ipcRenderer.invoke('ai:getSettings'),
+  saveAiSettings: (settings) => ipcRenderer.invoke('ai:saveSettings', settings),
+  autoTranslate: (payload) => ipcRenderer.invoke('ai:autoTranslate', payload),
+  autoSrt: (payload) => ipcRenderer.invoke('ai:autoSrt', payload),
   synthCue: (payload) => ipcRenderer.invoke('dub:synthCue', payload),
   startDubbing: (payload) => ipcRenderer.invoke('dub:start', payload),
   onDubProgress: (cb) => {
