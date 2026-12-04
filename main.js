@@ -351,6 +351,30 @@ function registerIpc() {
     return res.filePaths[0];
   });
 
+  ipcMain.handle('voice:importLocal', async (_evt, { roleId }) => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'ជ្រើសរើសឯកសារសំឡេង (.onnx / .mp3 / .wav)',
+      properties: ['openFile'],
+      filters: [{ name: 'Voice / Model', extensions: ['onnx', 'mp3', 'wav', 'm4a'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return { ok: false };
+    const src = res.filePaths[0];
+    const ext = path.extname(src).toLowerCase();
+    const safeRole = String(roleId || 'custom').replace(/[^a-zA-Z0-9_-]/g, '_');
+    if (ext === '.onnx') {
+      const destDir = path.join(ROOT_DIR, 'models', 'rvc');
+      fs.mkdirSync(destDir, { recursive: true });
+      const dest = path.join(destDir, `${safeRole}.onnx`);
+      fs.copyFileSync(src, dest);
+      return { ok: true, kind: 'onnx', path: dest, fileName: path.basename(src) };
+    }
+    const destDir = path.join(ROOT_DIR, 'models', 'voices');
+    fs.mkdirSync(destDir, { recursive: true });
+    const dest = path.join(destDir, `${safeRole}${ext}`);
+    fs.copyFileSync(src, dest);
+    return { ok: true, kind: 'audio', path: dest, fileName: path.basename(src) };
+  });
+
   ipcMain.handle('dialog:selectAds', async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
       title: 'ជ្រើសរើស Ads / Banner (GIF, Image, Video)',
@@ -438,10 +462,8 @@ function registerIpc() {
 
   ipcMain.handle('dub:synthCue', async (_evt, payload) => {
     try {
-      const { customVoices } = readAiSettings();
       const result = await synthesizeSingleCue({
         ...(payload || {}),
-        customVoices: customVoices || [],
         rootDir: ROOT_DIR,
       });
       return { ok: true, ...result };
@@ -475,7 +497,6 @@ function registerIpc() {
         videoEditor.adsText.path = tempAdsTextPng;
         delete videoEditor.adsText.pngBase64;
       }
-      const { customVoices } = readAiSettings();
       const result = await runDubbingPipeline({
         videoPath,
         videoLabel,
@@ -484,7 +505,6 @@ function registerIpc() {
         bgmVolume: Number(bgmVolume) || 0.28,
         videoEditor: videoEditor || null,
         ttsLang: ttsLang || 'km',
-        customVoices: customVoices || [],
         rootDir: ROOT_DIR,
         onProgress: (percent, stage) => {
           if (!event.sender.isDestroyed()) {

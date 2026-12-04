@@ -7,27 +7,8 @@ const LANG_VOICES = {
   en: { male: 'en-US-AndrewNeural', female: 'en-US-JennyNeural' },
 };
 
-function buildCustomProfileMap(customVoices = []) {
-  const map = {};
-  (Array.isArray(customVoices) ? customVoices : []).forEach((cv) => {
-    if (!cv || !cv.id) return;
-    const p = Number(cv.pitch) || 0;
-    map[cv.id] = {
-      role: cv.id,
-      gender: cv.gender === 'female' ? 'female' : 'male',
-      voice: cv.gender === 'female' ? VOICE_FEMALE : VOICE_MALE,
-      pitch: `${p >= 0 ? '+' : ''}${p}Hz`,
-      rateOffset: 0,
-      formantFactor: 1.0,
-      lowpassHz: 0,
-    };
-  });
-  return map;
-}
-
-function getVoiceForRole(role, ttsLang = 'km', customVoices = []) {
-  const cmap = buildCustomProfileMap(customVoices);
-  const profile = cmap[role] || ROLE_PROFILES[role] || ROLE_PROFILES.male;
+function getVoiceForRole(role, ttsLang = 'km') {
+  const profile = ROLE_PROFILES[role] || ROLE_PROFILES.male;
   const pack = LANG_VOICES[ttsLang] || LANG_VOICES.km;
   return profile.gender === 'female' ? pack.female : pack.male;
 }
@@ -137,6 +118,8 @@ const STRIP_ROLE_RE = new RegExp(
 );
 
 function detectRole(text) {
+  const customM = String(text || '').trim().match(/^\(\s*(custom_[a-zA-Z0-9_-]+)\s*\)/);
+  if (customM) return customM[1];
   for (const matcher of ROLE_MATCHERS) {
     if (matcher.re.test(text)) {
       return matcher.role;
@@ -225,14 +208,12 @@ function parseSrt(rawInput, options = {}) {
     const dialogueLines = lines.slice(tsLineIdx + 1);
     const joinedRaw = dialogueLines.join(' ');
 
-    const cmap = buildCustomProfileMap(options.customVoices);
-    const customMatch = joinedRaw.match(/^\s*\(\s*(custom_[a-z0-9]+)\s*\)/i);
-    const role = (customMatch && cmap[customMatch[1]]) ? customMatch[1] : detectRole(joinedRaw);
-    const profile = cmap[role] || ROLE_PROFILES[role] || ROLE_PROFILES.male;
+    const role = detectRole(joinedRaw);
+    const profile = ROLE_PROFILES[role] || { ...ROLE_PROFILES.male, role };
     const gender = profile.gender;
 
     const cleanedLines = dialogueLines
-      .map((line) => stripCitations(line).replace(/^\s*\(\s*custom_[a-z0-9]+\s*\)\s*/i, '').replace(STRIP_ROLE_RE, ' ').trim())
+      .map((line) => stripCitations(line).replace(STRIP_ROLE_RE, ' ').replace(/^\(\s*custom_[a-zA-Z0-9_-]+\s*\)\s*/i, ' ').trim())
       .filter(Boolean);
 
     let spokenText = cleanedLines
@@ -261,7 +242,7 @@ function parseSrt(rawInput, options = {}) {
       endMs,
       role: profile.role,
       gender,
-      voice: getVoiceForRole(profile.role, options.ttsLang || 'km', options.customVoices),
+      voice: getVoiceForRole(profile.role, options.ttsLang || 'km'),
       profile,
       text: safeText,
     });
@@ -316,7 +297,6 @@ module.exports = {
   VOICE_FEMALE,
   ROLE_PROFILES,
   ROLE_TO_TAG,
-  buildCustomProfileMap,
   getVoiceForRole,
   parseSrt,
   formatSrtTimestamp,

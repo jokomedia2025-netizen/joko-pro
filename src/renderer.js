@@ -1812,7 +1812,7 @@
 
   function serializeCuesForDub(cues) {
     return cues
-      .map((c, idx) => `${idx + 1}\n${fmtSrtMs(c.startMs)} --> ${fmtSrtMs(Math.max(c.startMs + 200, c.endMs))}\n${ROLE_TAGS[c.role] || `(${c.role})`} ${c.text.trim()}`)
+      .map((c, idx) => `${idx + 1}\n${fmtSrtMs(c.startMs)} --> ${fmtSrtMs(Math.max(c.startMs + 200, c.endMs))}\n${ROLE_TAGS[c.role] || (String(c.role || '').startsWith('custom_') ? `(${c.role})` : '(ប្រុស)')} ${c.text.trim()}`)
       .join('\n\n') + '\n';
   }
 
@@ -1966,10 +1966,10 @@
       const tdRole = document.createElement('td');
       const sel = document.createElement('select');
       sel.className = 'srt-role-select';
-      getActiveRoleOptions().forEach((opt) => {
+      getAllRoleOptions().forEach((opt) => {
         const o = document.createElement('option');
         o.value = opt.value;
-        o.textContent = opt.label;
+        o.textContent = opt.displayLabel;
         if (opt.value === cue.role) o.selected = true;
         sel.appendChild(o);
       });
@@ -2160,13 +2160,7 @@
   const aiOpenAiKeysInput = document.getElementById('aiOpenAiKeysInput');
 
   const setVoiceGrid = document.getElementById('setVoiceGrid');
-  const btnToggleAddVoice = document.getElementById('btnToggleAddVoice');
-  const setAddVoiceBox = document.getElementById('setAddVoiceBox');
-  const newVoiceIcon = document.getElementById('newVoiceIcon');
-  const newVoiceName = document.getElementById('newVoiceName');
-  const newVoiceGender = document.getElementById('newVoiceGender');
-  const newVoicePitch = document.getElementById('newVoicePitch');
-  const btnSaveNewVoice = document.getElementById('btnSaveNewVoice');
+  const btnAddCustomVoice = document.getElementById('btnAddCustomVoice');
   const setVoiceRate = document.getElementById('setVoiceRate');
   const setVoicePitch = document.getElementById('setVoicePitch');
   const btnRateMinus = document.getElementById('btnRateMinus');
@@ -2214,10 +2208,39 @@
     clickSound: true,
     theme: 'midnight',
     cornerRadius: 16,
+    roleOverrides: {},
     customVoices: [],
-    voiceOverrides: {},
-    hiddenVoices: [],
   };
+
+  function getAllRoleOptions() {
+    const ov = appSettings.roleOverrides || {};
+    const base = ROLE_OPTIONS.map((opt) => {
+      const defFull = t(`role_${opt.value}`) || opt.label;
+      const parts = defFull.split(' ');
+      const defIcon = parts[0] || '';
+      const defName = parts.slice(1).join(' ') || defFull;
+      const cur = ov[opt.value] || {};
+      const icon = cur.icon !== undefined ? cur.icon : defIcon;
+      const name = cur.name !== undefined ? cur.name : defName;
+      return {
+        value: opt.value,
+        icon,
+        name,
+        displayLabel: `${icon} ${name}`.trim(),
+        sampleUrl: cur.sampleUrl || `../models/voices/${opt.value}.mp3`,
+        isCustom: false,
+      };
+    });
+    const customs = (Array.isArray(appSettings.customVoices) ? appSettings.customVoices : []).map((cv) => ({
+      value: cv.value,
+      icon: cv.icon || '🎤',
+      name: cv.name || 'Custom',
+      displayLabel: `${cv.icon || '🎤'} ${cv.name || 'Custom'}`.trim(),
+      sampleUrl: cv.sampleUrl || '',
+      isCustom: true,
+    }));
+    return [...base, ...customs];
+  }
 
   function applyAppThemeAndPrefs(s) {
     clickSoundEnabled = s.clickSound !== false;
@@ -2235,71 +2258,56 @@
     if (orb2) orb2.style.background = pal.orb2;
   }
 
-  function getActiveRoleOptions() {
-    const hidden = new Set(appSettings.hiddenVoices || []);
-    const overrides = appSettings.voiceOverrides || {};
-    const defaults = ROLE_OPTIONS.filter((o) => !hidden.has(o.value)).map((o) => {
-      const ov = overrides[o.value];
-      const baseLabel = t(`role_${o.value}`) || o.label;
-      const parts = baseLabel.split(' ');
-      const defIcon = parts[0] || '🎙️';
-      const defName = parts.slice(1).join(' ') || baseLabel;
-      const icon = (ov && ov.icon) || defIcon;
-      const name = (ov && ov.name) || defName;
-      return {
-        value: o.value,
-        icon,
-        name,
-        label: `${icon} ${name}`,
-        gender: (ov && ov.gender) || (['female', 'girl', 'old_woman', 'sub_female'].includes(o.value) ? 'female' : 'male'),
-        pitch: (ov && ov.pitch !== undefined) ? ov.pitch : 0,
-        isCustom: false,
-      };
-    });
-    const customs = (appSettings.customVoices || []).map((cv) => ({
-      value: cv.id,
-      icon: cv.icon || '🎙️',
-      name: cv.name || cv.id,
-      label: `${cv.icon || '🎙️'} ${cv.name || cv.id}`,
-      gender: cv.gender || 'male',
-      pitch: Number(cv.pitch) || 0,
-      isCustom: true,
-    }));
-    return [...defaults, ...customs];
-  }
-
-  let editingVoiceId = null;
   let voiceSamplePlayer = null;
   function renderSettingsVoiceList() {
     if (!setVoiceGrid) return;
     setVoiceGrid.innerHTML = '';
-    getActiveRoleOptions().forEach((opt) => {
+    const roles = getAllRoleOptions();
+    roles.forEach((role) => {
       const chip = document.createElement('div');
       chip.className = 'set-voice-chip';
       chip.innerHTML = `
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${opt.label}</span>
-        <div class="set-voice-actions">
-          <button class="srt-icon-btn btn-v-play" title="ស្តាប់សំឡេង">▶</button>
-          <button class="srt-icon-btn btn-v-edit" title="កែ Icon / ឈ្មោះ">✎</button>
-          <button class="srt-icon-btn btn-v-del" title="លុបតួអង្គ">✕</button>
-        </div>
+        <input class="voice-icon-in" type="text" value="${role.icon}" maxlength="4" title="Icon" />
+        <input class="voice-name-in" type="text" value="${role.name}" title="ឈ្មោះតួអង្គ" />
+        <button class="srt-icon-btn btn-v-play" title="ស្តាប់សំឡេង">▶</button>
+        <button class="srt-icon-btn btn-v-import" title="នាំចូលសំឡេង (.onnx / .mp3 / .wav)">📁</button>
+        ${role.isCustom ? '<button class="srt-icon-btn btn-v-del" title="លុបតួអង្គនេះ">✕</button>' : ''}
       `;
+
+      const iconIn = chip.querySelector('.voice-icon-in');
+      const nameIn = chip.querySelector('.voice-name-in');
+      const saveRoleField = () => {
+        if (role.isCustom) {
+          const item = (appSettings.customVoices || []).find((c) => c.value === role.value);
+          if (item) {
+            item.icon = iconIn.value.trim() || '🎤';
+            item.name = nameIn.value.trim() || 'Custom';
+          }
+        } else {
+          if (!appSettings.roleOverrides) appSettings.roleOverrides = {};
+          appSettings.roleOverrides[role.value] = {
+            ...(appSettings.roleOverrides[role.value] || {}),
+            icon: iconIn.value.trim(),
+            name: nameIn.value.trim(),
+          };
+        }
+      };
+      iconIn.addEventListener('input', saveRoleField);
+      nameIn.addEventListener('input', saveRoleField);
+
       chip.querySelector('.btn-v-play').addEventListener('click', async () => {
         try {
           if (voiceSamplePlayer) {
             voiceSamplePlayer.pause();
             voiceSamplePlayer = null;
           }
-          if (!opt.isCustom) {
-            voiceSamplePlayer = new Audio(`../models/voices/${opt.value}.mp3`);
+          if (role.sampleUrl) {
+            voiceSamplePlayer = new Audio(role.sampleUrl);
             voiceSamplePlayer.play().catch(() => {});
           } else {
             const lang = (autoAiTargetLang && autoAiTargetLang.value) || 'km';
-            const res = await api.synthCue({
-              text: lang === 'zh' ? '你好，这是新角色声音测试。' : lang === 'en' ? 'Hello, testing custom voice.' : 'សួស្តី! នេះជាសំឡេងតួអង្គថ្មី។',
-              role: opt.value,
-              ttsLang: lang,
-            });
+            const sampleText = lang === 'zh' ? '你好，这是测试声音。' : lang === 'en' ? 'Hello, this is a voice test.' : 'សួស្តី នេះជាសំឡេងសាកល្បង។';
+            const res = await api.synthCue({ text: sampleText, role: role.isCustom ? 'male' : role.value, ttsLang: lang });
             if (res && res.ok && res.audioPath) {
               voiceSamplePlayer = new Audio(api.toMediaUrl(res.audioPath));
               voiceSamplePlayer.play().catch(() => {});
@@ -2307,70 +2315,46 @@
           }
         } catch {}
       });
-      chip.querySelector('.btn-v-edit').addEventListener('click', () => {
-        editingVoiceId = opt.value;
-        if (newVoiceIcon) newVoiceIcon.value = opt.icon;
-        if (newVoiceName) newVoiceName.value = opt.name;
-        if (newVoiceGender) newVoiceGender.value = opt.gender;
-        if (newVoicePitch) newVoicePitch.value = opt.pitch;
-        if (setAddVoiceBox) setAddVoiceBox.classList.remove('hidden');
-      });
-      chip.querySelector('.btn-v-del').addEventListener('click', () => {
-        if (opt.isCustom) {
-          appSettings.customVoices = (appSettings.customVoices || []).filter((c) => c.id !== opt.value);
-        } else {
-          appSettings.hiddenVoices = Array.from(new Set([...(appSettings.hiddenVoices || []), opt.value]));
+
+      chip.querySelector('.btn-v-import').addEventListener('click', async () => {
+        const res = await api.importLocalVoice({ roleId: role.value });
+        if (!res || !res.ok) return;
+        if (res.kind === 'audio') {
+          const url = api.toMediaUrl(res.path);
+          if (role.isCustom) {
+            const item = (appSettings.customVoices || []).find((c) => c.value === role.value);
+            if (item) item.sampleUrl = url;
+          } else {
+            if (!appSettings.roleOverrides) appSettings.roleOverrides = {};
+            appSettings.roleOverrides[role.value] = {
+              ...(appSettings.roleOverrides[role.value] || {}),
+              sampleUrl: url,
+            };
+          }
+          renderSettingsVoiceList();
         }
-        renderSettingsVoiceList();
-        renderSrtTable();
+        showToast(`បាននាំចូលសំឡេង ${res.fileName} សម្រាប់ ${role.name}!`, 'success', 2800);
       });
+
+      const delBtn = chip.querySelector('.btn-v-del');
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          appSettings.customVoices = (appSettings.customVoices || []).filter((c) => c.value !== role.value);
+          renderSettingsVoiceList();
+        });
+      }
+
       setVoiceGrid.appendChild(chip);
     });
   }
   renderSettingsVoiceList();
 
-  if (btnToggleAddVoice) {
-    btnToggleAddVoice.addEventListener('click', () => {
-      editingVoiceId = null;
-      if (newVoiceIcon) newVoiceIcon.value = '🦸';
-      if (newVoiceName) newVoiceName.value = '';
-      if (newVoiceGender) newVoiceGender.value = 'male';
-      if (newVoicePitch) newVoicePitch.value = '0';
-      if (setAddVoiceBox) setAddVoiceBox.classList.toggle('hidden');
-    });
-  }
-
-  if (btnSaveNewVoice) {
-    btnSaveNewVoice.addEventListener('click', async () => {
-      const icon = (newVoiceIcon && newVoiceIcon.value.trim()) || '🎙️';
-      const name = (newVoiceName && newVoiceName.value.trim()) || '';
-      const gender = (newVoiceGender && newVoiceGender.value) || 'male';
-      const pitch = Number((newVoicePitch && newVoicePitch.value) || 0);
-      if (!name) return;
-
-      if (editingVoiceId) {
-        const customIdx = (appSettings.customVoices || []).findIndex((c) => c.id === editingVoiceId);
-        if (customIdx !== -1) {
-          appSettings.customVoices[customIdx] = { ...appSettings.customVoices[customIdx], icon, name, gender, pitch };
-        } else {
-          appSettings.voiceOverrides = appSettings.voiceOverrides || {};
-          appSettings.voiceOverrides[editingVoiceId] = { icon, name, gender, pitch };
-        }
-      } else {
-        appSettings.customVoices = appSettings.customVoices || [];
-        appSettings.customVoices.push({
-          id: `custom_${Date.now().toString(36)}`,
-          icon,
-          name,
-          gender,
-          pitch,
-        });
-      }
-      editingVoiceId = null;
-      if (setAddVoiceBox) setAddVoiceBox.classList.add('hidden');
-      await api.saveAiSettings(appSettings);
+  if (btnAddCustomVoice) {
+    btnAddCustomVoice.addEventListener('click', () => {
+      if (!Array.isArray(appSettings.customVoices)) appSettings.customVoices = [];
+      const id = `custom_${Date.now().toString(36).slice(-4)}`;
+      appSettings.customVoices.push({ value: id, icon: '🎤', name: `តួថ្មី ${appSettings.customVoices.length + 1}`, sampleUrl: '' });
       renderSettingsVoiceList();
-      renderSrtTable();
     });
   }
 
@@ -2403,8 +2387,8 @@
     if (s) {
       appSettings = { ...appSettings, ...s };
       applyAppThemeAndPrefs(appSettings);
-      syncSettingsUi();
       renderSettingsVoiceList();
+      syncSettingsUi();
       renderSrtTable();
     }
   }).catch(() => {});
@@ -2517,6 +2501,7 @@
     try {
       const s = await api.getAiSettings();
       if (s) appSettings = { ...appSettings, ...s };
+      renderSettingsVoiceList();
       syncSettingsUi();
     } catch {}
     aiSettingsModal.classList.remove('hidden');
@@ -2535,6 +2520,7 @@
       appSettings.openAiKeys = (aiOpenAiKeysInput && aiOpenAiKeysInput.value) || '';
       await api.saveAiSettings(appSettings);
       applyAppThemeAndPrefs(appSettings);
+      renderSrtTable();
       closeAiSettingsModal();
       showToast(t('aiSavedToast'), 'success', 2600);
     });

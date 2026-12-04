@@ -687,19 +687,9 @@
 
             <!-- Tab 2: Voice & TTS -->
             <div class="settings-pane" id="setPaneVoice">
-              <div class="set-voice-header">
-                <div class="ed-sub-label" data-i18n="setVoicesListLabel">សំឡេងតួអង្គទាំងអស់ (Voices)</div>
-                <button class="ed-action-btn blur-add-btn" id="btnToggleAddVoice" data-i18n="addVoiceBtn">+ បន្ថែមតួអង្គ</button>
-              </div>
-              <div class="set-add-voice-box hidden" id="setAddVoiceBox">
-                <input type="text" id="newVoiceIcon" class="ed-text-input" style="width:48px;text-align:center;" value="🦸" maxlength="4" title="Icon / Emoji" />
-                <input type="text" id="newVoiceName" class="ed-text-input" style="flex:1;" data-i18n-placeholder="newVoiceNamePh" placeholder="ឈ្មោះតួអង្គថ្មី..." />
-                <select id="newVoiceGender" class="ed-select-input" style="width:92px;margin-top:0;">
-                  <option value="male">♂ ប្រុស</option>
-                  <option value="female">♀ ស្រី</option>
-                </select>
-                <input type="number" id="newVoicePitch" class="chip-input" style="width:62px;" value="0" min="-40" max="45" title="Pitch (Hz)" />
-                <button class="ed-action-btn blur-add-btn" id="btnSaveNewVoice" data-i18n="saveAiBtn">រក្សាទុក</button>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div class="ed-sub-label" data-i18n="setVoicesListLabel">សំឡេងតួអង្គ (កែឈ្មោះ / Icon / នាំចូលសំឡេង)</div>
+                <button class="ed-action-btn" id="btnAddCustomVoice" style="padding:3px 9px;font-size:10.5px;" data-i18n="setAddCustomVoiceBtn">+ បន្ថែមតួអង្គថ្មី</button>
               </div>
               <div class="set-voice-grid" id="setVoiceGrid"></div>
 

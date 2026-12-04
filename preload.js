@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('joko', {
   parseSrtText: (rawText) => ipcRenderer.invoke('srt:parseText', rawText),
   saveSrtFile: (payload) => ipcRenderer.invoke('srt:saveFile', payload),
   selectLogo: () => ipcRenderer.invoke('dialog:selectLogo'),
+  importLocalVoice: (payload) => ipcRenderer.invoke('voice:importLocal', payload),
   selectAds: () => ipcRenderer.invoke('dialog:selectAds'),
   getAiSettings: () => ipcRenderer.invoke('ai:getSettings'),
   saveAiSettings: (settings) => ipcRenderer.invoke('ai:saveSettings', settings),

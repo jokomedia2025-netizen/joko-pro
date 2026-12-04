@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const { spawn, execFileSync } = require('child_process');
-const { parseSrt, ROLE_PROFILES, buildCustomProfileMap, getVoiceForRole, serializeSrt } = require('./srt');
+const { parseSrt, ROLE_PROFILES, getVoiceForRole, serializeSrt } = require('./srt');
 const { sanitizeFilename } = require('./clipboard');
 const { resolvePython } = require('./python');
 const {
@@ -217,7 +217,6 @@ async function runDubbingPipeline({
   bgmVolume,
   videoEditor = null,
   ttsLang = 'km',
-  customVoices = [],
   rootDir,
   onProgress,
 }) {
@@ -232,7 +231,7 @@ async function runDubbingPipeline({
     throw new Error('Video file does not exist.');
   }
 
-  const cues = parseSrt(srtText, { keepCjk: ttsLang === 'zh', ttsLang, customVoices });
+  const cues = parseSrt(srtText, { keepCjk: ttsLang === 'zh', ttsLang });
   if (cues.length === 0) {
     throw new Error('INVALID_SRT');
   }
@@ -497,13 +496,12 @@ async function runDubbingPipeline({
   }
 }
 
-async function synthesizeSingleCue({ text, role = 'male', startMs = 0, endMs = 2000, ttsLang = 'km', customVoices = [], rootDir }) {
+async function synthesizeSingleCue({ text, role = 'male', startMs = 0, endMs = 2000, ttsLang = 'km', rootDir }) {
   const cleanText = String(text || '').trim();
   if (!cleanText) {
     throw new Error('EMPTY_CUE_TEXT');
   }
-  const cmap = buildCustomProfileMap(customVoices);
-  const profile = cmap[role] || ROLE_PROFILES[role] || ROLE_PROFILES.male;
+  const profile = ROLE_PROFILES[role] || ROLE_PROFILES.male;
   const ttsScript = path.join(rootDir, 'scripts', 'edge_tts_synth.py');
   const rvcScript = path.join(rootDir, 'scripts', 'rvc_onnx_convert.py');
   const rvcDir = path.join(rootDir, 'models', 'rvc');
@@ -526,7 +524,7 @@ async function synthesizeSingleCue({ text, role = 'male', startMs = 0, endMs = 2
   const worker = getSharedTtsWorker(ttsScript, rootDir);
   const res = await worker.synthesize({
     text: cleanText,
-    voice: getVoiceForRole(profile.role, ttsLang, customVoices),
+    voice: getVoiceForRole(profile.role, ttsLang),
     rate: formatRate(ratePct),
     pitch,
     out: mp3Path,
