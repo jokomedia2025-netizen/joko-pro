@@ -284,6 +284,51 @@
                     <input type="range" id="edAdsSpeed" min="1" max="10" step="1" value="3" />
                   </div>
                 </div>
+
+                <div class="ed-divider"></div>
+                <div class="ed-toggle-row" style="margin-bottom:6px;">
+                  <button class="ed-toggle-chip" id="btnEdAdsTextEnable">
+                    <span data-i18n="adsTextEnableLabel">✍️ បើកអក្សរផ្សាយ (Promo Text)</span>
+                    <span class="ed-chip-badge" id="badgeEdAdsText">OFF</span>
+                  </button>
+                  <button class="ed-toggle-chip active" id="btnEdAdsTextBg">
+                    <span data-i18n="subBoxLabel">⬛ ផ្ទៃខាងក្រោយ</span>
+                    <span class="ed-chip-badge" id="badgeEdAdsTextBg">ON</span>
+                  </button>
+                </div>
+                <input type="text" id="edAdsTextInput" class="ed-text-input" data-i18n-placeholder="adsTextPlaceholder" placeholder="វាយអក្សរផ្សាយ (ខ្មែរ / 中文 / English)..." />
+                <div class="preset-row" id="adsTextPosRow" style="margin-top:6px;">
+                  <button class="preset-btn" data-adstextpos="top-left" data-i18n="posTopLeft">លើ-ឆ្វេង</button>
+                  <button class="preset-btn" data-adstextpos="top-center" data-i18n="posTopCenter">លើ-កណ្តាល</button>
+                  <button class="preset-btn" data-adstextpos="top-right" data-i18n="posTopRight">លើ-ស្តាំ</button>
+                  <button class="preset-btn" data-adstextpos="bottom-left" data-i18n="posBottomLeft">ក្រោម-ឆ្វេង</button>
+                  <button class="preset-btn active" data-adstextpos="bottom-center" data-i18n="posBottomCenter">ក្រោម-កណ្តាល</button>
+                  <button class="preset-btn" data-adstextpos="bottom-right" data-i18n="posBottomRight">ក្រោម-ស្តាំ</button>
+                  <button class="preset-btn" data-adstextpos="scroll-left" data-i18n="adsScrollLeft">⬅️ រំកិលឆ្វេង</button>
+                  <button class="preset-btn" data-adstextpos="scroll-right" data-i18n="adsScrollRight">➡️ រំកិលស្តាំ</button>
+                </div>
+                <div class="ed-slider-grid" style="margin-top:6px;">
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span data-i18n="subSizeLabel">ទំហំអក្សរ (px)</span><span id="valAdsTextSize">18px</span></div>
+                    <input type="range" id="edAdsTextSize" min="12" max="42" step="1" value="18" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top"><span data-i18n="adsSpeedLabel">⚡ ល្បឿនរំកិល (Speed)</span><span id="valAdsTextSpeed">3</span></div>
+                    <input type="range" id="edAdsTextSpeed" min="1" max="10" step="1" value="3" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top">
+                      <span data-i18n="subColorLabel">ពណ៌អក្សរ</span>
+                      <input type="color" id="edAdsTextColor" value="#fde047" style="width:32px;height:18px;border:none;background:none;cursor:pointer;" />
+                    </div>
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-slider-top">
+                      <span data-i18n="adsTextBgColorLabel">ពណ៌ផ្ទៃ</span>
+                      <input type="color" id="edAdsTextBgColor" value="#0f172a" style="width:32px;height:18px;border:none;background:none;cursor:pointer;" />
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <!-- Tab 4: Subtitle -->
@@ -374,6 +419,7 @@
             <img class="preview-logo-img hidden" id="previewLogoImg" alt="Logo" />
             <img class="preview-ads-media hidden" id="previewAdsImg" alt="Ads" />
             <video class="preview-ads-media hidden" id="previewAdsVideo" autoplay loop muted playsinline></video>
+            <div class="preview-ads-text hidden" id="previewAdsText"></div>
             <div class="preview-subtitle-box hidden" id="previewSubtitleBox"></div>
 
             <!-- Empty state overlay -->

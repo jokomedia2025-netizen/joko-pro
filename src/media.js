@@ -242,11 +242,12 @@ function hasActiveVideoEdits(videoEditor, subtitleSrtPath) {
   if (videoEditor.blur && videoEditor.blur.enabled) return true;
   if (videoEditor.logo && videoEditor.logo.enabled && videoEditor.logo.path && fs.existsSync(videoEditor.logo.path)) return true;
   if (videoEditor.ads && videoEditor.ads.enabled && videoEditor.ads.path && fs.existsSync(videoEditor.ads.path)) return true;
+  if (videoEditor.adsText && videoEditor.adsText.enabled && videoEditor.adsText.path && fs.existsSync(videoEditor.adsText.path)) return true;
   if (videoEditor.subtitle && videoEditor.subtitle.enabled && subtitleSrtPath && fs.existsSync(subtitleSrtPath)) return true;
   return false;
 }
 
-function buildVideoFilterGraph({ videoEditor, subtitleSrtPath, logoInputIndex, adsInputIndex, adsIsLooping, meta }) {
+function buildVideoFilterGraph({ videoEditor, subtitleSrtPath, logoInputIndex, adsInputIndex, adsIsLooping, adsTextInputIndex, meta }) {
   const ed = videoEditor || {};
   const chain = [];
 
@@ -362,6 +363,36 @@ function buildVideoFilterGraph({ videoEditor, subtitleSrtPath, logoInputIndex, a
     curLabel = 'vads_out';
   }
 
+  if (adsTextInputIndex !== null && adsTextInputIndex !== undefined && ed.adsText && ed.adsText.enabled) {
+    const vidW = (meta && meta.width) || 720;
+    const scaleFactor = (vidW / 720).toFixed(3);
+    const posMap = {
+      'top-left': 'x=16:y=16',
+      'top-center': 'x=(W-w)/2:y=16',
+      'top-right': 'x=W-w-16:y=16',
+      'bottom-left': 'x=16:y=H-h-16',
+      'bottom-center': 'x=(W-w)/2:y=H-h-16',
+      'bottom-right': 'x=W-w-16:y=H-h-16',
+    };
+    let posExpr = posMap[ed.adsText.position] || posMap['bottom-center'];
+    const yp = Math.max(0, Math.min(0.98, (Number(ed.adsText.yPct ?? 76)) / 100)).toFixed(3);
+    if (ed.adsText.position === 'scroll-left') {
+      const pxPerSec = Math.max(25, Math.round((Number(ed.adsText.speed) || 3) * 55));
+      posExpr = `x='W-mod(t*${pxPerSec}\\,W+w)':y=min(H-h\\,max(0\\,trunc(H*${yp})))`;
+    } else if (ed.adsText.position === 'scroll-right') {
+      const pxPerSec = Math.max(25, Math.round((Number(ed.adsText.speed) || 3) * 55));
+      posExpr = `x='-w+mod(t*${pxPerSec}\\,W+w)':y=min(H-h\\,max(0\\,trunc(H*${yp})))`;
+    } else if (ed.adsText.position === 'custom' && ed.adsText.xPct !== null && ed.adsText.xPct !== undefined && ed.adsText.yPct !== null && ed.adsText.yPct !== undefined) {
+      const xp = Math.max(0, Math.min(0.98, Number(ed.adsText.xPct) / 100)).toFixed(3);
+      posExpr = `x=min(W-w\\,max(0\\,trunc(W*${xp}))):y=min(H-h\\,max(0\\,trunc(H*${yp})))`;
+    }
+    filterParts.push(
+      `[${adsTextInputIndex}:v]format=rgba,scale=trunc(iw*${scaleFactor}/2)*2:-1[vadstxt];` +
+      `[${curLabel}][vadstxt]overlay=${posExpr}[vadstxt_out]`
+    );
+    curLabel = 'vadstxt_out';
+  }
+
   if (ed.subtitle && ed.subtitle.enabled && subtitleSrtPath && fs.existsSync(subtitleSrtPath)) {
     const fontSize = Math.max(12, Math.min(48, Math.round(Number(ed.subtitle.fontSize) || 22)));
     const bottomPct = Math.max(2, Math.min(40, Number(ed.subtitle.bottomPct) || 8));
@@ -427,12 +458,19 @@ async function muxVoiceOnly(videoPath, voiceWavPath, outMp4Path, options = {}) {
     }
   }
 
+  let adsTextInputIndex = null;
+  if (videoEditor && videoEditor.adsText && videoEditor.adsText.enabled && videoEditor.adsText.path && fs.existsSync(videoEditor.adsText.path)) {
+    adsTextInputIndex = nextIdx++;
+    args.push('-i', videoEditor.adsText.path);
+  }
+
   const { filterParts, videoOutLabel } = buildVideoFilterGraph({
     videoEditor,
     subtitleSrtPath,
     logoInputIndex,
     adsInputIndex,
     adsIsLooping,
+    adsTextInputIndex,
     meta,
   });
 
@@ -510,12 +548,19 @@ async function muxVoiceWithBgm(videoPath, voiceWavPath, bgmWavPath, bgmVolume, o
     }
   }
 
+  let adsTextInputIndex = null;
+  if (videoEditor && videoEditor.adsText && videoEditor.adsText.enabled && videoEditor.adsText.path && fs.existsSync(videoEditor.adsText.path)) {
+    adsTextInputIndex = nextIdx++;
+    args.push('-i', videoEditor.adsText.path);
+  }
+
   const { filterParts, videoOutLabel } = buildVideoFilterGraph({
     videoEditor,
     subtitleSrtPath,
     logoInputIndex,
     adsInputIndex,
     adsIsLooping,
+    adsTextInputIndex,
     meta,
   });
 

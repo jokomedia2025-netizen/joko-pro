@@ -819,6 +819,7 @@
   const previewLogoImg = document.getElementById('previewLogoImg');
   const previewAdsImg = document.getElementById('previewAdsImg');
   const previewAdsVideo = document.getElementById('previewAdsVideo');
+  const previewAdsText = document.getElementById('previewAdsText');
   const previewSubtitleBox = document.getElementById('previewSubtitleBox');
 
   const btnEditorReset = document.getElementById('btnEditorReset');
@@ -877,6 +878,19 @@
   const valAdsOpacity = document.getElementById('valAdsOpacity');
   const valAdsSpeed = document.getElementById('valAdsSpeed');
 
+  const btnEdAdsTextEnable = document.getElementById('btnEdAdsTextEnable');
+  const badgeEdAdsText = document.getElementById('badgeEdAdsText');
+  const btnEdAdsTextBg = document.getElementById('btnEdAdsTextBg');
+  const badgeEdAdsTextBg = document.getElementById('badgeEdAdsTextBg');
+  const edAdsTextInput = document.getElementById('edAdsTextInput');
+  const adsTextPosBtns = document.querySelectorAll('.preset-btn[data-adstextpos]');
+  const edAdsTextSize = document.getElementById('edAdsTextSize');
+  const edAdsTextSpeed = document.getElementById('edAdsTextSpeed');
+  const edAdsTextColor = document.getElementById('edAdsTextColor');
+  const edAdsTextBgColor = document.getElementById('edAdsTextBgColor');
+  const valAdsTextSize = document.getElementById('valAdsTextSize');
+  const valAdsTextSpeed = document.getElementById('valAdsTextSpeed');
+
   const btnEdLogoEnable = document.getElementById('btnEdLogoEnable');
   const badgeEdLogo = document.getElementById('badgeEdLogo');
   const btnSelectLogo = document.getElementById('btnSelectLogo');
@@ -910,6 +924,7 @@
     blurBoxes: [{ x: 10, y: 76, w: 80, h: 14, strength: 18 }],
     logo: { enabled: false, path: '', position: 'top-right', xPct: null, yPct: null, size: 18, opacity: 85 },
     ads: { enabled: false, path: '', isVideo: false, position: 'bottom-center', xPct: null, yPct: 82, size: 45, opacity: 95, speed: 3 },
+    adsText: { enabled: false, text: '', position: 'bottom-center', xPct: null, yPct: 76, fontSize: 18, color: '#fde047', bgBox: true, bgColor: '#0f172a', speed: 3 },
     subtitle: { enabled: false, fontSize: 18, bottomPct: 10, color: '#ffffff', bgBox: true },
   });
 
@@ -924,10 +939,54 @@
     cool: { brightness: 0, contrast: 108, saturation: 92 },
   };
 
+  function renderAdsTextPngBase64(cfg) {
+    const text = String(cfg?.text || '').trim();
+    if (!text) return '';
+    const scale = 2.4;
+    const fontPx = Math.round((Number(cfg.fontSize) || 18) * scale);
+    const padX = Math.round(14 * scale);
+    const padY = Math.round(7 * scale);
+    const font = `700 ${fontPx}px "Kantumruy Pro", "Noto Sans Khmer", "Microsoft YaHei", "Segoe UI", sans-serif`;
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    ctx.font = font;
+    const metrics = ctx.measureText(text);
+    const textW = Math.ceil(metrics.width);
+    const textH = Math.ceil(fontPx * 1.38);
+
+    canvas.width = Math.max(16, textW + padX * 2);
+    canvas.height = Math.max(16, textH + padY * 2);
+    ctx.font = font;
+    ctx.textBaseline = 'middle';
+
+    if (cfg.bgBox !== false) {
+      ctx.save();
+      ctx.globalAlpha = 0.78;
+      ctx.fillStyle = cfg.bgColor || '#0f172a';
+      const r = Math.round(8 * scale);
+      ctx.beginPath();
+      ctx.roundRect(0, 0, canvas.width, canvas.height, r);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.lineWidth = Math.max(2, Math.round(2.5 * scale));
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.strokeText(text, padX, canvas.height / 2);
+    }
+
+    ctx.fillStyle = cfg.color || '#fde047';
+    ctx.fillText(text, padX, canvas.height / 2);
+    return canvas.toDataURL('image/png');
+  }
+
   function getVideoEditorPayload() {
     const payload = JSON.parse(JSON.stringify(videoEditor));
     if (Array.isArray(payload.blurBoxes) && payload.blurBoxes.length > 0) {
       payload.blur = { ...payload.blur, ...payload.blurBoxes[0] };
+    }
+    if (payload.adsText && payload.adsText.enabled && String(payload.adsText.text || '').trim()) {
+      payload.adsText.pngBase64 = renderAdsTextPngBase64(payload.adsText);
     }
     return payload;
   }
@@ -1002,6 +1061,21 @@
     valAdsOpacity.textContent = `${videoEditor.ads.opacity}%`;
     if (valAdsSpeed) valAdsSpeed.textContent = String(videoEditor.ads.speed);
     adsPosBtns.forEach((b) => b.classList.toggle('active', b.dataset.adspos === videoEditor.ads.position));
+
+    if (btnEdAdsTextEnable) {
+      setToggleVisual(btnEdAdsTextEnable, badgeEdAdsText, videoEditor.adsText.enabled);
+      setToggleVisual(btnEdAdsTextBg, badgeEdAdsTextBg, videoEditor.adsText.bgBox);
+      if (edAdsTextInput && edAdsTextInput.value !== videoEditor.adsText.text) {
+        edAdsTextInput.value = videoEditor.adsText.text;
+      }
+      edAdsTextSize.value = videoEditor.adsText.fontSize;
+      edAdsTextSpeed.value = videoEditor.adsText.speed;
+      edAdsTextColor.value = videoEditor.adsText.color;
+      edAdsTextBgColor.value = videoEditor.adsText.bgColor;
+      valAdsTextSize.textContent = `${videoEditor.adsText.fontSize}px`;
+      valAdsTextSpeed.textContent = String(videoEditor.adsText.speed);
+      adsTextPosBtns.forEach((b) => b.classList.toggle('active', b.dataset.adstextpos === videoEditor.adsText.position));
+    }
 
     setToggleVisual(btnEdLogoEnable, badgeEdLogo, videoEditor.logo.enabled);
     edLogoSize.value = videoEditor.logo.size;
@@ -1109,6 +1183,46 @@
     } else {
       previewAdsImg.classList.add('hidden');
       previewAdsVideo.classList.add('hidden');
+    }
+
+    // Live Promo Text overlay
+    if (previewAdsText) {
+      const txt = String(videoEditor.adsText.text || '').trim();
+      if (videoEditor.adsText.enabled && txt) {
+        previewAdsText.classList.remove('hidden');
+        previewAdsText.textContent = txt;
+        previewAdsText.style.fontSize = `${Math.max(10, Math.round(videoEditor.adsText.fontSize * 0.72))}px`;
+        previewAdsText.style.color = videoEditor.adsText.color;
+        previewAdsText.style.background = videoEditor.adsText.bgBox ? `${videoEditor.adsText.bgColor}c7` : 'transparent';
+        previewAdsText.style.textShadow = videoEditor.adsText.bgBox ? 'none' : '0 1px 3px rgba(0,0,0,0.9)';
+        const tpos = videoEditor.adsText.position || 'bottom-center';
+        if (tpos === 'scroll-left' || tpos === 'scroll-right') {
+          previewAdsText.style.top = `${videoEditor.adsText.yPct ?? 76}%`;
+          previewAdsText.style.bottom = 'auto';
+          previewAdsText.style.right = 'auto';
+          previewAdsText.style.transform = 'none';
+        } else if (tpos === 'custom' && videoEditor.adsText.xPct !== null && videoEditor.adsText.yPct !== null) {
+          previewAdsText.style.left = `${videoEditor.adsText.xPct}%`;
+          previewAdsText.style.top = `${videoEditor.adsText.yPct}%`;
+          previewAdsText.style.right = 'auto';
+          previewAdsText.style.bottom = 'auto';
+          previewAdsText.style.transform = 'none';
+        } else {
+          previewAdsText.style.top = tpos.startsWith('top') ? '10px' : 'auto';
+          previewAdsText.style.bottom = tpos.startsWith('bottom') ? '10px' : 'auto';
+          if (tpos.endsWith('center')) {
+            previewAdsText.style.left = '50%';
+            previewAdsText.style.right = 'auto';
+            previewAdsText.style.transform = 'translateX(-50%)';
+          } else {
+            previewAdsText.style.transform = 'none';
+            previewAdsText.style.left = tpos.endsWith('left') ? '10px' : 'auto';
+            previewAdsText.style.right = tpos.endsWith('right') ? '10px' : 'auto';
+          }
+        }
+      } else {
+        previewAdsText.classList.add('hidden');
+      }
     }
 
     // Live Logo overlay
@@ -1257,21 +1371,21 @@
     });
   }
 
-  // Live Ads scroll animation loop
+  // Live Ads & Promo Text scroll animation loop
   let adsScrollX = null;
+  let adsTextScrollX = null;
   let lastAdsAnimTs = performance.now();
   function stepAdsScroll(ts) {
     const dt = Math.min(0.1, (ts - lastAdsAnimTs) / 1000);
     lastAdsAnimTs = ts;
+    const boxW = playerContainer ? playerContainer.clientWidth : 300;
+
     const pos = videoEditor.ads.position;
     if (videoEditor.ads.enabled && videoEditor.ads.path && (pos === 'scroll-left' || pos === 'scroll-right')) {
       const el = videoEditor.ads.isVideo ? previewAdsVideo : previewAdsImg;
-      const boxW = playerContainer ? playerContainer.clientWidth : 300;
       const elW = el.clientWidth || (boxW * videoEditor.ads.size) / 100;
       const pxPerSec = (Number(videoEditor.ads.speed) || 3) * 28;
-      if (adsScrollX === null) {
-        adsScrollX = pos === 'scroll-left' ? boxW : -elW;
-      }
+      if (adsScrollX === null) adsScrollX = pos === 'scroll-left' ? boxW : -elW;
       if (pos === 'scroll-left') {
         adsScrollX -= pxPerSec * dt;
         if (adsScrollX < -elW) adsScrollX = boxW;
@@ -1283,9 +1397,70 @@
     } else {
       adsScrollX = null;
     }
+
+    const tpos = videoEditor.adsText.position;
+    if (previewAdsText && videoEditor.adsText.enabled && String(videoEditor.adsText.text || '').trim() && (tpos === 'scroll-left' || tpos === 'scroll-right')) {
+      const elW = previewAdsText.clientWidth || 120;
+      const pxPerSec = (Number(videoEditor.adsText.speed) || 3) * 28;
+      if (adsTextScrollX === null) adsTextScrollX = tpos === 'scroll-left' ? boxW : -elW;
+      if (tpos === 'scroll-left') {
+        adsTextScrollX -= pxPerSec * dt;
+        if (adsTextScrollX < -elW) adsTextScrollX = boxW;
+      } else {
+        adsTextScrollX += pxPerSec * dt;
+        if (adsTextScrollX > boxW) adsTextScrollX = -elW;
+      }
+      previewAdsText.style.left = `${adsTextScrollX.toFixed(1)}px`;
+    } else {
+      adsTextScrollX = null;
+    }
+
     requestAnimationFrame(stepAdsScroll);
   }
   requestAnimationFrame(stepAdsScroll);
+
+  if (btnEdAdsTextEnable) {
+    btnEdAdsTextEnable.addEventListener('click', () => {
+      videoEditor.adsText.enabled = !videoEditor.adsText.enabled;
+      syncEditorUiAndPreview();
+    });
+    btnEdAdsTextBg.addEventListener('click', () => {
+      videoEditor.adsText.bgBox = !videoEditor.adsText.bgBox;
+      syncEditorUiAndPreview();
+    });
+    edAdsTextInput.addEventListener('input', () => {
+      videoEditor.adsText.text = edAdsTextInput.value;
+      if (edAdsTextInput.value.trim() && !videoEditor.adsText.enabled) {
+        videoEditor.adsText.enabled = true;
+      }
+      syncEditorUiAndPreview();
+    });
+    adsTextPosBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        videoEditor.adsText.position = btn.dataset.adstextpos;
+        if (btn.dataset.adstextpos !== 'scroll-left' && btn.dataset.adstextpos !== 'scroll-right') {
+          videoEditor.adsText.xPct = null;
+        }
+        syncEditorUiAndPreview();
+      });
+    });
+    edAdsTextSize.addEventListener('input', () => {
+      videoEditor.adsText.fontSize = Number(edAdsTextSize.value);
+      syncEditorUiAndPreview();
+    });
+    edAdsTextSpeed.addEventListener('input', () => {
+      videoEditor.adsText.speed = Number(edAdsTextSpeed.value);
+      syncEditorUiAndPreview();
+    });
+    edAdsTextColor.addEventListener('input', () => {
+      videoEditor.adsText.color = edAdsTextColor.value;
+      syncEditorUiAndPreview();
+    });
+    edAdsTextBgColor.addEventListener('input', () => {
+      videoEditor.adsText.bgColor = edAdsTextBgColor.value;
+      syncEditorUiAndPreview();
+    });
+  }
 
   // Mouse drag to move Logo & Ads directly on the 9:16 preview
   function makePreviewDraggable(el, kind) {
@@ -1314,6 +1489,13 @@
           videoEditor.logo.position = 'custom';
           videoEditor.logo.xPct = xPct;
           videoEditor.logo.yPct = yPct;
+        } else if (kind === 'adsText') {
+          const isScrolling = videoEditor.adsText.position === 'scroll-left' || videoEditor.adsText.position === 'scroll-right';
+          videoEditor.adsText.yPct = yPct;
+          if (!isScrolling) {
+            videoEditor.adsText.position = 'custom';
+            videoEditor.adsText.xPct = xPct;
+          }
         } else {
           const isScrolling = videoEditor.ads.position === 'scroll-left' || videoEditor.ads.position === 'scroll-right';
           videoEditor.ads.yPct = yPct;
@@ -1336,6 +1518,7 @@
   makePreviewDraggable(previewLogoImg, 'logo');
   makePreviewDraggable(previewAdsImg, 'ads');
   makePreviewDraggable(previewAdsVideo, 'ads');
+  makePreviewDraggable(previewAdsText, 'adsText');
 
   btnEdLogoEnable.addEventListener('click', () => {
     videoEditor.logo.enabled = !videoEditor.logo.enabled;

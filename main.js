@@ -422,7 +422,16 @@ function registerIpc() {
       return { ok: false, code: 'EMPTY_CLIPBOARD' };
     }
 
+    let tempAdsTextPng = '';
     try {
+      if (videoEditor && videoEditor.adsText && videoEditor.adsText.enabled && videoEditor.adsText.pngBase64) {
+        const b64 = String(videoEditor.adsText.pngBase64).replace(/^data:image\/png;base64,/, '');
+        fs.mkdirSync(TEMP_DIR, { recursive: true });
+        tempAdsTextPng = path.join(TEMP_DIR, `ads_text_${Date.now()}.png`);
+        fs.writeFileSync(tempAdsTextPng, Buffer.from(b64, 'base64'));
+        videoEditor.adsText.path = tempAdsTextPng;
+        delete videoEditor.adsText.pngBase64;
+      }
       const result = await runDubbingPipeline({
         videoPath,
         videoLabel,
@@ -443,6 +452,10 @@ function registerIpc() {
         return { ok: false, code: 'INVALID_SRT' };
       }
       return { ok: false, code: 'ERROR', error: err.message };
+    } finally {
+      if (tempAdsTextPng) {
+        try { fs.rmSync(tempAdsTextPng, { force: true }); } catch {}
+      }
     }
   });
 
