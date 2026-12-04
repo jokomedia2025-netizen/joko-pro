@@ -3,11 +3,13 @@
   const t = (k, v) => (window.jokoI18n ? window.jokoI18n.t(k, v) : k);
 
   // Global button click sound effect
+  let clickSoundEnabled = true;
   const clickAudioBase = new Audio('../Effect/matthewvakaliuk73627-mouse-click-290204.mp3');
   clickAudioBase.preload = 'auto';
   clickAudioBase.volume = 0.65;
 
   function playClickSound() {
+    if (!clickSoundEnabled) return;
     try {
       const sfx = clickAudioBase.cloneNode();
       sfx.volume = 0.65;
@@ -2137,15 +2139,181 @@
   const btnAutoTranslate = document.getElementById('btnAutoTranslate');
   const btnAiSettings = document.getElementById('btnAiSettings');
   const aiSettingsModal = document.getElementById('aiSettingsModal');
-  const aiGeminiKeyInput = document.getElementById('aiGeminiKeyInput');
   const btnCloseAiModal = document.getElementById('btnCloseAiModal');
   const btnCancelAiModal = document.getElementById('btnCancelAiModal');
   const btnSaveAiModal = document.getElementById('btnSaveAiModal');
 
+  const settingsNavBtns = document.querySelectorAll('.settings-nav-btn[data-settab]');
+  const settingsPanes = {
+    ai: document.getElementById('setPaneAi'),
+    voice: document.getElementById('setPaneVoice'),
+    theme: document.getElementById('setPaneTheme'),
+  };
+  const aiProviderBtns = document.querySelectorAll('#aiProviderSwitch .logo-mode-btn[data-provider]');
+  const aiGeminiGroup = document.getElementById('aiGeminiGroup');
+  const aiOpenAiGroup = document.getElementById('aiOpenAiGroup');
+  const aiGeminiModelBtns = document.querySelectorAll('#aiGeminiModelRow .preset-btn[data-gmodel]');
+  const aiGeminiKeysInput = document.getElementById('aiGeminiKeysInput');
+  const aiOpenAiPresetBtns = document.querySelectorAll('#aiOpenAiPresetRow .preset-btn[data-oapreset]');
+  const aiBaseUrlInput = document.getElementById('aiBaseUrlInput');
+  const aiModelNameInput = document.getElementById('aiModelNameInput');
+  const aiOpenAiKeysInput = document.getElementById('aiOpenAiKeysInput');
+
+  const setVoiceRate = document.getElementById('setVoiceRate');
+  const setVoicePitch = document.getElementById('setVoicePitch');
+  const valSetVoiceRate = document.getElementById('valSetVoiceRate');
+  const valSetVoicePitch = document.getElementById('valSetVoicePitch');
+  const btnSetClickSfx = document.getElementById('btnSetClickSfx');
+  const badgeSetClickSfx = document.getElementById('badgeSetClickSfx');
+
+  const themeCards = document.querySelectorAll('#themeCardGrid .theme-card[data-theme]');
+  const setCornerRadius = document.getElementById('setCornerRadius');
+  const valSetRadius = document.getElementById('valSetRadius');
+
+  const OA_PRESETS = {
+    groq: { url: 'https://api.groq.com/openai/v1', model: 'auto' },
+    openai: { url: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+    openrouter: { url: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.0-flash-001' },
+    deepseek: { url: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+    ollama: { url: 'http://127.0.0.1:11434/v1', model: 'llama3.1' },
+  };
+
+  const THEME_PALETTES = {
+    midnight: { accent: '#6366f1', orb1: 'rgba(99, 102, 241, 0.25)', orb2: 'rgba(168, 85, 247, 0.22)' },
+    emerald: { accent: '#10b981', orb1: 'rgba(16, 185, 129, 0.24)', orb2: 'rgba(6, 182, 212, 0.2)' },
+    crimson: { accent: '#f43f5e', orb1: 'rgba(244, 63, 94, 0.24)', orb2: 'rgba(168, 85, 247, 0.2)' },
+    amber: { accent: '#f59e0b', orb1: 'rgba(245, 158, 11, 0.24)', orb2: 'rgba(234, 88, 12, 0.2)' },
+    ocean: { accent: '#06b6d4', orb1: 'rgba(6, 182, 212, 0.26)', orb2: 'rgba(59, 130, 246, 0.22)' },
+  };
+
+  let appSettings = {
+    provider: 'gemini',
+    geminiModel: 'auto',
+    geminiKeys: '',
+    openAiPreset: 'groq',
+    openAiBaseUrl: 'https://api.groq.com/openai/v1',
+    openAiModel: 'auto',
+    openAiKeys: '',
+    voiceRateOffset: 0,
+    voicePitchOffset: 0,
+    clickSound: true,
+    theme: 'midnight',
+    cornerRadius: 14,
+  };
+
+  function applyAppThemeAndPrefs(s) {
+    clickSoundEnabled = s.clickSound !== false;
+    const rad = Math.max(0, Math.min(24, Number(s.cornerRadius ?? 14)));
+    document.documentElement.style.setProperty('--radius-md', `${rad}px`);
+    document.documentElement.style.setProperty('--radius-lg', `${Math.min(28, rad + 4)}px`);
+    const pal = THEME_PALETTES[s.theme] || THEME_PALETTES.midnight;
+    const orb1 = document.querySelector('.orb-1');
+    const orb2 = document.querySelector('.orb-2');
+    if (orb1) orb1.style.background = pal.orb1;
+    if (orb2) orb2.style.background = pal.orb2;
+  }
+
+  function syncSettingsUi() {
+    aiProviderBtns.forEach((b) => b.classList.toggle('active', b.dataset.provider === appSettings.provider));
+    if (aiGeminiGroup) aiGeminiGroup.classList.toggle('hidden', appSettings.provider === 'openai');
+    if (aiOpenAiGroup) aiOpenAiGroup.classList.toggle('hidden', appSettings.provider !== 'openai');
+    aiGeminiModelBtns.forEach((b) => b.classList.toggle('active', b.dataset.gmodel === appSettings.geminiModel));
+    if (aiGeminiKeysInput) aiGeminiKeysInput.value = appSettings.geminiKeys || '';
+    aiOpenAiPresetBtns.forEach((b) => b.classList.toggle('active', b.dataset.oapreset === appSettings.openAiPreset));
+    if (aiBaseUrlInput) aiBaseUrlInput.value = appSettings.openAiBaseUrl || '';
+    if (aiModelNameInput) aiModelNameInput.value = appSettings.openAiModel || '';
+    if (aiOpenAiKeysInput) aiOpenAiKeysInput.value = appSettings.openAiKeys || '';
+
+    if (setVoiceRate) setVoiceRate.value = appSettings.voiceRateOffset || 0;
+    if (setVoicePitch) setVoicePitch.value = appSettings.voicePitchOffset || 0;
+    if (valSetVoiceRate) valSetVoiceRate.textContent = `${appSettings.voiceRateOffset >= 0 ? '+' : ''}${appSettings.voiceRateOffset || 0}%`;
+    if (valSetVoicePitch) valSetVoicePitch.textContent = `${appSettings.voicePitchOffset >= 0 ? '+' : ''}${appSettings.voicePitchOffset || 0}Hz`;
+    if (btnSetClickSfx && badgeSetClickSfx) setToggleVisual(btnSetClickSfx, badgeSetClickSfx, appSettings.clickSound !== false);
+
+    themeCards.forEach((c) => c.classList.toggle('active', c.dataset.theme === appSettings.theme));
+    if (setCornerRadius) setCornerRadius.value = appSettings.cornerRadius ?? 14;
+    if (valSetRadius) valSetRadius.textContent = `${appSettings.cornerRadius ?? 14}px`;
+  }
+
+  api.getAiSettings().then((s) => {
+    if (s) {
+      appSettings = { ...appSettings, ...s };
+      applyAppThemeAndPrefs(appSettings);
+      syncSettingsUi();
+    }
+  }).catch(() => {});
+
+  settingsNavBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      settingsNavBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      Object.entries(settingsPanes).forEach(([k, pane]) => {
+        if (pane) pane.classList.toggle('active', k === btn.dataset.settab);
+      });
+    });
+  });
+
+  aiProviderBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appSettings.provider = btn.dataset.provider;
+      syncSettingsUi();
+    });
+  });
+  aiGeminiModelBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appSettings.geminiModel = btn.dataset.gmodel;
+      syncSettingsUi();
+    });
+  });
+  aiOpenAiPresetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = OA_PRESETS[btn.dataset.oapreset];
+      appSettings.openAiPreset = btn.dataset.oapreset;
+      if (p) {
+        appSettings.openAiBaseUrl = p.url;
+        appSettings.openAiModel = p.model;
+      }
+      syncSettingsUi();
+    });
+  });
+  if (setVoiceRate) {
+    setVoiceRate.addEventListener('input', () => {
+      appSettings.voiceRateOffset = Number(setVoiceRate.value);
+      syncSettingsUi();
+    });
+  }
+  if (setVoicePitch) {
+    setVoicePitch.addEventListener('input', () => {
+      appSettings.voicePitchOffset = Number(setVoicePitch.value);
+      syncSettingsUi();
+    });
+  }
+  if (btnSetClickSfx) {
+    btnSetClickSfx.addEventListener('click', () => {
+      appSettings.clickSound = !appSettings.clickSound;
+      applyAppThemeAndPrefs(appSettings);
+      syncSettingsUi();
+    });
+  }
+  themeCards.forEach((card) => {
+    card.addEventListener('click', () => {
+      appSettings.theme = card.dataset.theme;
+      applyAppThemeAndPrefs(appSettings);
+      syncSettingsUi();
+    });
+  });
+  if (setCornerRadius) {
+    setCornerRadius.addEventListener('input', () => {
+      appSettings.cornerRadius = Number(setCornerRadius.value);
+      applyAppThemeAndPrefs(appSettings);
+      syncSettingsUi();
+    });
+  }
+
   async function openAiSettingsModal() {
     try {
       const s = await api.getAiSettings();
-      aiGeminiKeyInput.value = (s && s.geminiApiKey) || '';
+      if (s) appSettings = { ...appSettings, ...s };
+      syncSettingsUi();
     } catch {}
     aiSettingsModal.classList.remove('hidden');
   }
@@ -2157,7 +2325,12 @@
   if (btnCancelAiModal) btnCancelAiModal.addEventListener('click', closeAiSettingsModal);
   if (btnSaveAiModal) {
     btnSaveAiModal.addEventListener('click', async () => {
-      await api.saveAiSettings({ geminiApiKey: aiGeminiKeyInput.value.trim() });
+      appSettings.geminiKeys = (aiGeminiKeysInput && aiGeminiKeysInput.value) || '';
+      appSettings.openAiBaseUrl = (aiBaseUrlInput && aiBaseUrlInput.value.trim()) || appSettings.openAiBaseUrl;
+      appSettings.openAiModel = (aiModelNameInput && aiModelNameInput.value.trim()) || appSettings.openAiModel;
+      appSettings.openAiKeys = (aiOpenAiKeysInput && aiOpenAiKeysInput.value) || '';
+      await api.saveAiSettings(appSettings);
+      applyAppThemeAndPrefs(appSettings);
       closeAiSettingsModal();
       showToast(t('aiSavedToast'), 'success', 2600);
     });

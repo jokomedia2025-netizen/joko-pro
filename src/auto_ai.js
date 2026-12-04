@@ -42,14 +42,23 @@ async function freeGoogleTranslate(text, targetLang = 'km') {
   return data[0].map((c) => (Array.isArray(c) && c[0] ? c[0] : '')).join('').trim() || clean;
 }
 
-async function callGemini({ apiKey, systemPrompt, userPrompt, audioBase64 = null }) {
+function pickRandomKey(raw) {
+  const keys = String(raw || '')
+    .split(/\r?\n/)
+    .map((k) => k.trim())
+    .filter(Boolean);
+  if (!keys.length) return '';
+  return keys[Math.floor(Math.random() * keys.length)];
+}
+
+async function callGemini({ apiKey, model = 'auto', systemPrompt, userPrompt, audioBase64 = null }) {
   const key = String(apiKey || '').trim();
   if (!key) throw new Error('MISSING_API_KEY');
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  const models = model && model !== 'auto' ? [model] : ['gemini-2.5-flash', 'gemini-2.0-flash'];
   let lastErr = null;
-  for (const model of models) {
+  for (const mdl of models) {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${encodeURIComponent(key)}`;
       const parts = [{ text: `${systemPrompt}\n\n${userPrompt}` }];
       if (audioBase64) {
         parts.push({ inline_data: { mime_type: 'audio/mp3', data: audioBase64 } });
@@ -196,9 +205,38 @@ const ROLE_TO_TAG = {
   sub_female: '(តួរងស្រី)',
 };
 
-async function translateAndClassifyWithLlm({ items, targetLang, apiKey }) {
+async function callOpenAiCompatible({ apiKey, baseUrl, model, systemPrompt, userPrompt }) {
+  const base = String(baseUrl || 'https://api.groq.com/openai/v1').replace(/\/+$/, '');
+  const isGroq = /groq\.com/i.test(base) || String(apiKey || '').startsWith('gsk_');
+  if (isGroq && (!model || model === 'auto')) {
+    return callGroqChat({ apiKey, systemPrompt, userPrompt });
+  }
+  const headers = { 'Content-Type': 'application/json' };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  const res = await httpsRequestJson(`${base}/chat/completions`, {
+    method: 'POST',
+    headers,
+    body: {
+      model: model || 'gpt-4o-mini',
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: 0.25,
+    },
+    timeoutMs: 120000,
+  });
+  return res?.choices?.[0]?.message?.content?.trim() || '';
+}
+
+async function translateAndClassifyWithLlm({ items, targetLang, settings }) {
   const langName = targetLang === 'en' ? 'English' : targetLang === 'zh' ? 'Simplified Chinese' : 'Khmer (Cambodian)';
-  const isGroq = apiKey.startsWith('gsk_');
+  const provider = settings?.provider || 'gemini';
+  const gKey = pickRandomKey(settings?.geminiKeys || settings?.geminiApiKey);
+  const oKey = pickRandomKey(settings?.openAiKeys || '');
+  const useOpenAi = provider === 'openai' || (!gKey && oKey) || gKey.startsWith('gsk_');
+  const activeKey = useOpenAi ? (oKey || gKey) : gKey;
+
   const batchSize = 25;
   const out = [];
   for (let i = 0; i < items.length; i += batchSize) {
@@ -211,9 +249,20 @@ async function translateAndClassifyWithLlm({ items, targetLang, apiKey }) {
       `   "male", "female", "boy", "girl", "old_man", "old_woman", "sub_male", "sub_female".\n` +
       `   Use dialogue context (e.g. calling mom/dad, elderly tone, main/supporting speaker). Default to "male" or "female" if unsure.\n` +
       `Return ONLY a valid JSON array of objects with keys "idx", "role", and "text".`;
-    const raw = isGroq
-      ? await callGroqChat({ apiKey, systemPrompt: sysPrompt, userPrompt: JSON.stringify(payload) })
-      : await callGemini({ apiKey, systemPrompt: sysPrompt, userPrompt: JSON.stringify(payload) });
+    const raw = useOpenAi
+      ? await callOpenAiCompatible({
+          apiKey: activeKey,
+          baseUrl: settings?.openAiBaseUrl,
+          model: settings?.openAiModel,
+          systemPrompt: sysPrompt,
+          userPrompt: JSON.stringify(payload),
+        })
+      : await callGemini({
+          apiKey: activeKey,
+          model: settings?.geminiModel || 'auto',
+          systemPrompt: sysPrompt,
+          userPrompt: JSON.stringify(payload),
+        });
     const parsed = extractJsonArray(raw);
     const map = new Map(parsed.map((item) => [item.idx, item]));
     batch.forEach((c, idx) => {
@@ -225,13 +274,20 @@ async function translateAndClassifyWithLlm({ items, targetLang, apiKey }) {
   return out;
 }
 
-async function autoTranslateCues({ cues = [], targetLang = 'km', apiKey = '' }) {
-  const key = String(apiKey || '').trim();
+async function autoTranslateCues({ cues = [], targetLang = 'km', settings = {}, apiKey = '' }) {
+  const effSettings = apiKey && !settings.geminiKeys && !settings.openAiKeys
+    ? { ...settings, geminiKeys: apiKey }
+    : settings;
+  const hasAnyKey = Boolean(
+    pickRandomKey(effSettings?.geminiKeys || effSettings?.geminiApiKey) ||
+    pickRandomKey(effSettings?.openAiKeys) ||
+    /localhost|127\.0\.0\.1/i.test(effSettings?.openAiBaseUrl || '')
+  );
 
-  if (key) {
+  if (hasAnyKey) {
     try {
-      const out = await translateAndClassifyWithLlm({ items: cues, targetLang, apiKey: key });
-      return { cues: out, mode: key.startsWith('gsk_') ? 'groq' : 'gemini' };
+      const out = await translateAndClassifyWithLlm({ items: cues, targetLang, settings: effSettings });
+      return { cues: out, mode: effSettings.provider || 'ai' };
     } catch {
       // Fallback to free Google Translate if LLM model/quota fails
     }
@@ -264,17 +320,23 @@ function extractAudioMp3(videoPath, outMp3Path) {
   });
 }
 
-async function autoTranscribeVideo({ videoPath, tempDir, apiKey, targetLang = 'km' }) {
-  const key = String(apiKey || '').trim();
-  if (!key) {
+async function autoTranscribeVideo({ videoPath, tempDir, settings = {}, apiKey = '', targetLang = 'km' }) {
+  const effSettings = apiKey && !settings.geminiKeys && !settings.openAiKeys
+    ? { ...settings, geminiKeys: apiKey }
+    : settings;
+  const gKey = pickRandomKey(effSettings?.geminiKeys || effSettings?.geminiApiKey);
+  const oKey = pickRandomKey(effSettings?.openAiKeys);
+  const isGroq = (oKey && (/groq\.com/i.test(effSettings?.openAiBaseUrl || '') || oKey.startsWith('gsk_'))) || gKey.startsWith('gsk_');
+  const activeKey = effSettings?.provider === 'openai' ? (oKey || gKey) : (gKey || oKey);
+  if (!activeKey) {
     throw new Error('MISSING_API_KEY');
   }
   const mp3Path = path.join(tempDir, `transcribe_${Date.now()}.mp3`);
   try {
     await extractAudioMp3(videoPath, mp3Path);
 
-    if (key.startsWith('gsk_')) {
-      const whisperRes = await callGroqWhisper({ apiKey: key, mp3Path });
+    if (isGroq || activeKey.startsWith('gsk_')) {
+      const whisperRes = await callGroqWhisper({ apiKey: activeKey, mp3Path });
       let segs = Array.isArray(whisperRes?.segments) ? whisperRes.segments : [];
       if (!segs.length && whisperRes?.text) {
         segs = [{ start: 0, end: 5, text: whisperRes.text }];
@@ -288,7 +350,7 @@ async function autoTranscribeVideo({ videoPath, tempDir, apiKey, targetLang = 'k
 
       let classified = cleanSegs;
       try {
-        classified = await translateAndClassifyWithLlm({ items: cleanSegs, targetLang, apiKey: key });
+        classified = await translateAndClassifyWithLlm({ items: cleanSegs, targetLang, settings: effSettings });
       } catch {
         const tl = targetLang === 'en' ? 'en' : targetLang === 'zh' ? 'zh' : 'km';
         classified = [];
@@ -316,7 +378,8 @@ async function autoTranscribeVideo({ videoPath, tempDir, apiKey, targetLang = 'k
       `Listen to this audio and output valid SRT subtitles with accurate HH:MM:SS,mmm --> HH:MM:SS,mmm timestamps.\n` +
       `${langHint}\nOutput ONLY raw SRT content without markdown code fences.`;
     const raw = await callGemini({
-      apiKey: key,
+      apiKey: gKey || activeKey,
+      model: effSettings?.geminiModel || 'auto',
       systemPrompt: sysPrompt,
       userPrompt,
       audioBase64,

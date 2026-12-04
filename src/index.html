@@ -628,17 +628,114 @@
       </div>
     </div>
 
-    <!-- AI Settings Modal -->
+    <!-- Joko Pro Settings Modal (3 Tabs: AI & Translation, Voice & TTS, Theme & Style) -->
     <div class="modal-backdrop hidden" id="aiSettingsModal">
-      <div class="modal-card" style="width:420px;">
+      <div class="modal-card settings-modal-card">
         <div class="modal-header">
-          <span class="modal-title" data-i18n="aiModalTitle">⚙️ កំណត់ AI Auto (Gemini API Key)</span>
+          <span class="modal-title" data-i18n="settingsModalTitle">⚙️ ការកំណត់កម្មវិធី (Joko Pro Settings)</span>
           <button class="modal-close" id="btnCloseAiModal">✕</button>
         </div>
-        <div class="modal-body">
-          <div class="modal-label" data-i18n="aiModalLabel">Gemini API Key (សម្រាប់ ✨ Auto SRT និងបកប្រែ AI ច្បាស់)៖</div>
-          <input type="password" id="aiGeminiKeyInput" class="chip-input" style="width:100%;text-align:left;padding:8px 10px;" placeholder="AIza..." />
-          <div class="ed-file-note" style="margin-top:8px;" data-i18n="aiModalHint">ចំណាំ៖ 🌐 Auto Trans អាចប្រើដោយឥតគិតថ្លៃបានទោះមិនមាន API Key ក៏ដោយ។</div>
+        <div class="settings-body">
+          <aside class="settings-sidebar">
+            <button class="settings-nav-btn active" data-settab="ai" data-i18n="setTabAi">🔑 AI &amp; Translation</button>
+            <button class="settings-nav-btn" data-settab="voice" data-i18n="setTabVoice">🔊 Voice &amp; TTS</button>
+            <button class="settings-nav-btn" data-settab="theme" data-i18n="setTabTheme">🎨 Theme &amp; Style</button>
+          </aside>
+          <div class="settings-content">
+            <!-- Tab 1: AI & Translation -->
+            <div class="settings-pane active" id="setPaneAi">
+              <div class="ed-sub-label">TRANSLATION PROVIDER</div>
+              <div class="logo-mode-switch" id="aiProviderSwitch" style="margin-top:6px;">
+                <button class="logo-mode-btn active" data-provider="gemini">✨ Google AI Studio</button>
+                <button class="logo-mode-btn" data-provider="openai">🌐 OpenAI-Compatible</button>
+              </div>
+
+              <div id="aiGeminiGroup" style="margin-top:10px;">
+                <div class="ed-sub-label">Gemini Model</div>
+                <div class="preset-row" id="aiGeminiModelRow" style="margin-top:4px;">
+                  <button class="preset-btn active" data-gmodel="auto">Auto</button>
+                  <button class="preset-btn" data-gmodel="gemini-2.5-flash">gemini-2.5-flash</button>
+                  <button class="preset-btn" data-gmodel="gemini-2.0-flash">gemini-2.0-flash</button>
+                </div>
+                <div class="ed-sub-label" style="margin-top:10px;">AI Studio API Keys (1 Key per line)</div>
+                <textarea id="aiGeminiKeysInput" class="srt-modal-textarea" style="height:95px;" placeholder="AIzaSy..."></textarea>
+              </div>
+
+              <div id="aiOpenAiGroup" class="hidden" style="margin-top:10px;">
+                <div class="ed-sub-label">Provider Preset</div>
+                <div class="preset-row" id="aiOpenAiPresetRow" style="margin-top:4px;">
+                  <button class="preset-btn active" data-oapreset="groq">Groq (Free)</button>
+                  <button class="preset-btn" data-oapreset="openai">OpenAI</button>
+                  <button class="preset-btn" data-oapreset="openrouter">OpenRouter</button>
+                  <button class="preset-btn" data-oapreset="deepseek">DeepSeek</button>
+                  <button class="preset-btn" data-oapreset="ollama">Ollama</button>
+                </div>
+                <div class="ed-slider-grid" style="margin-top:8px;">
+                  <div class="ed-slider-item">
+                    <div class="ed-sub-label">Base URL</div>
+                    <input type="text" id="aiBaseUrlInput" class="ed-text-input" placeholder="https://api.groq.com/openai/v1" />
+                  </div>
+                  <div class="ed-slider-item">
+                    <div class="ed-sub-label">Model Name</div>
+                    <input type="text" id="aiModelNameInput" class="ed-text-input" placeholder="auto" />
+                  </div>
+                </div>
+                <div class="ed-sub-label" style="margin-top:8px;">API Keys (1 Key per line)</div>
+                <textarea id="aiOpenAiKeysInput" class="srt-modal-textarea" style="height:82px;" placeholder="gsk_...&#10;sk-..."></textarea>
+              </div>
+            </div>
+
+            <!-- Tab 2: Voice & TTS -->
+            <div class="settings-pane" id="setPaneVoice">
+              <div class="ed-slider-grid">
+                <div class="ed-slider-item">
+                  <div class="ed-slider-top"><span data-i18n="setVoiceRateLabel">ល្បឿនសំឡេង (Rate)</span><span id="valSetVoiceRate">0%</span></div>
+                  <input type="range" id="setVoiceRate" min="-20" max="30" step="2" value="0" />
+                </div>
+                <div class="ed-slider-item">
+                  <div class="ed-slider-top"><span data-i18n="setVoicePitchLabel">សំឡេងទាប/ខ្ពស់ (Pitch)</span><span id="valSetVoicePitch">0Hz</span></div>
+                  <input type="range" id="setVoicePitch" min="-20" max="20" step="2" value="0" />
+                </div>
+              </div>
+              <div class="ed-toggle-row" style="margin-top:12px;">
+                <button class="ed-toggle-chip active" id="btnSetClickSfx">
+                  <span data-i18n="setClickSfxLabel">🔊 សំឡេងចុចប៊ូតុង (Click Sound)</span>
+                  <span class="ed-chip-badge" id="badgeSetClickSfx">ON</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Tab 3: Theme & Style -->
+            <div class="settings-pane" id="setPaneTheme">
+              <div class="ed-sub-label" data-i18n="setThemeColorsLabel">THEME COLOR STYLE (5 STYLES)</div>
+              <div class="theme-card-grid" id="themeCardGrid">
+                <button class="theme-card active" data-theme="midnight">
+                  <span class="theme-dot" style="background:#6366f1;"></span>
+                  <span>Midnight Indigo</span>
+                </button>
+                <button class="theme-card" data-theme="emerald">
+                  <span class="theme-dot" style="background:#10b981;"></span>
+                  <span>Emerald Cyber</span>
+                </button>
+                <button class="theme-card" data-theme="crimson">
+                  <span class="theme-dot" style="background:#f43f5e;"></span>
+                  <span>Crimson Velvet</span>
+                </button>
+                <button class="theme-card" data-theme="amber">
+                  <span class="theme-dot" style="background:#f59e0b;"></span>
+                  <span>Amber Gold</span>
+                </button>
+                <button class="theme-card" data-theme="ocean">
+                  <span class="theme-dot" style="background:#06b6d4;"></span>
+                  <span>Ocean Cyan</span>
+                </button>
+              </div>
+              <div class="ed-slider-item" style="margin-top:12px;">
+                <div class="ed-slider-top"><span data-i18n="setRadiusLabel">កម្រិតកោងជ្រុង (Corner Radius)</span><span id="valSetRadius">14px</span></div>
+                <input type="range" id="setCornerRadius" min="0" max="24" step="2" value="14" />
+              </div>
+            </div>
+          </div>
         </div>
         <div class="modal-footer">
           <button class="btn-modal-cancel" id="btnCancelAiModal" data-i18n="cancelBtn">បោះបង់</button>

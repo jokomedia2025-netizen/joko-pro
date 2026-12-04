@@ -362,27 +362,59 @@ function registerIpc() {
   });
 
   const AI_SETTINGS_PATH = path.join(TEMP_DIR, 'ai_settings.json');
+  const DEFAULT_SETTINGS = {
+    provider: 'gemini',
+    geminiModel: 'auto',
+    geminiKeys: '',
+    geminiApiKey: '',
+    openAiPreset: 'groq',
+    openAiBaseUrl: 'https://api.groq.com/openai/v1',
+    openAiModel: 'auto',
+    openAiKeys: '',
+    voiceRateOffset: 0,
+    voicePitchOffset: 0,
+    clickSound: true,
+    theme: 'midnight',
+    cornerRadius: 14,
+  };
+
   function readAiSettings() {
     try {
       if (fs.existsSync(AI_SETTINGS_PATH)) {
-        return JSON.parse(fs.readFileSync(AI_SETTINGS_PATH, 'utf8'));
+        const parsed = JSON.parse(fs.readFileSync(AI_SETTINGS_PATH, 'utf8'));
+        const merged = { ...DEFAULT_SETTINGS, ...(parsed || {}) };
+        if (!merged.geminiKeys && merged.geminiApiKey) {
+          if (String(merged.geminiApiKey).trim().startsWith('gsk_')) {
+            merged.provider = 'openai';
+            merged.openAiPreset = 'groq';
+            merged.openAiBaseUrl = 'https://api.groq.com/openai/v1';
+            if (!merged.openAiKeys) merged.openAiKeys = merged.geminiApiKey;
+          } else {
+            merged.geminiKeys = merged.geminiApiKey;
+          }
+        }
+        return merged;
       }
     } catch {}
-    return { geminiApiKey: '' };
+    return { ...DEFAULT_SETTINGS };
   }
 
   ipcMain.handle('ai:getSettings', () => readAiSettings());
   ipcMain.handle('ai:saveSettings', (_evt, settings) => {
     fs.mkdirSync(TEMP_DIR, { recursive: true });
-    const next = { geminiApiKey: String(settings?.geminiApiKey || '').trim() };
+    const prev = readAiSettings();
+    const next = {
+      ...prev,
+      ...(settings || {}),
+    };
     fs.writeFileSync(AI_SETTINGS_PATH, JSON.stringify(next, null, 2), 'utf8');
     return next;
   });
 
   ipcMain.handle('ai:autoTranslate', async (_evt, { cues, targetLang }) => {
     try {
-      const { geminiApiKey } = readAiSettings();
-      const res = await autoTranslateCues({ cues, targetLang: targetLang || 'km', apiKey: geminiApiKey });
+      const settings = readAiSettings();
+      const res = await autoTranslateCues({ cues, targetLang: targetLang || 'km', settings });
       return { ok: true, ...res };
     } catch (err) {
       return { ok: false, error: err.message };
@@ -391,11 +423,11 @@ function registerIpc() {
 
   ipcMain.handle('ai:autoSrt', async (_evt, { videoPath, targetLang }) => {
     try {
-      const { geminiApiKey } = readAiSettings();
+      const settings = readAiSettings();
       const srtText = await autoTranscribeVideo({
         videoPath,
         tempDir: TEMP_DIR,
-        apiKey: geminiApiKey,
+        settings,
         targetLang: targetLang || 'km',
       });
       return { ok: true, srtText };
