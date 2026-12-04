@@ -17,28 +17,33 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
-STRIP_NOISE_RE = re.compile(r"[*_`~#♪♫🎵🎶\u4e00-\u9fff\u3400-\u4dbf\u3000-\u303f]")
-PRONOUNCEABLE_RE = re.compile(r"[\u1780-\u17ffA-Za-z0-9]")
-STRICT_KEEP_RE = re.compile(r"[^\u1780-\u17ffA-Za-z0-9\s]")
+STRIP_NOISE_KH_RE = re.compile(r"[*_`~#♪♫🎵🎶\u4e00-\u9fff\u3400-\u4dbf\u3000-\u303f]")
+STRIP_NOISE_ALL_RE = re.compile(r"[*_`~#♪♫🎵🎶]")
+PRONOUNCEABLE_KH_RE = re.compile(r"[\u1780-\u17ffA-Za-z0-9]")
+PRONOUNCEABLE_CJK_RE = re.compile(r"[\u1780-\u17ff\u4e00-\u9fffA-Za-z0-9]")
+STRICT_KEEP_KH_RE = re.compile(r"[^\u1780-\u17ffA-Za-z0-9\s]")
+STRICT_KEEP_CJK_RE = re.compile(r"[^\u1780-\u17ff\u4e00-\u9fffA-Za-z0-9\s]")
 
 MAX_CONCURRENCY = 5
 
 
-def sanitize_tts_text(text: str, strict: bool = False) -> str:
+def sanitize_tts_text(text: str, strict: bool = False, allow_cjk: bool = False) -> str:
     clean = str(text or "").encode("utf-8", errors="ignore").decode("utf-8", errors="ignore")
     clean = CTRL_RE.sub(" ", clean)
-    clean = STRIP_NOISE_RE.sub(" ", clean)
+    clean = (STRIP_NOISE_ALL_RE if allow_cjk else STRIP_NOISE_KH_RE).sub(" ", clean)
     if strict:
-        clean = STRICT_KEEP_RE.sub(" ", clean)
+        clean = (STRICT_KEEP_CJK_RE if allow_cjk else STRICT_KEEP_KH_RE).sub(" ", clean)
     return re.sub(r"\s+", " ", clean).strip()
 
 
 async def synth_one(text: str, voice: str, rate: str, out_path: str, pitch: str = "+0Hz", retries: int = 6):
-    clean_text = sanitize_tts_text(text, strict=False)
-    if not clean_text or not PRONOUNCEABLE_RE.search(clean_text):
+    allow_cjk = str(voice or "").lower().startswith("zh-")
+    pronounce_re = PRONOUNCEABLE_CJK_RE if allow_cjk else PRONOUNCEABLE_KH_RE
+    clean_text = sanitize_tts_text(text, strict=False, allow_cjk=allow_cjk)
+    if not clean_text or not pronounce_re.search(clean_text):
         return False
 
-    strict_text = sanitize_tts_text(text, strict=True)
+    strict_text = sanitize_tts_text(text, strict=True, allow_cjk=allow_cjk)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     last_err = None
     no_audio_only = True
@@ -48,7 +53,7 @@ async def synth_one(text: str, voice: str, rate: str, out_path: str, pitch: str 
         use_rate = rate if attempt < 2 else "+0%"
         use_pitch = pitch if attempt < 2 else "+0Hz"
         use_text = clean_text if attempt < 2 else (strict_text or clean_text)
-        if not use_text or not PRONOUNCEABLE_RE.search(use_text):
+        if not use_text or not pronounce_re.search(use_text):
             return False
         try:
             comm = edge_tts.Communicate(text=use_text, voice=voice, rate=use_rate, pitch=use_pitch)
