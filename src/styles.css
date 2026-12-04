@@ -2253,6 +2253,41 @@ body {
   background: linear-gradient(90deg, var(--theme-c1), var(--theme-c2)) !important;
 }
 
+/* ================= LIVE CORNER RADIUS OVERRIDES ================= */
+:root[data-theme] .app-shell,
+:root[data-theme] .modal-card,
+:root[data-theme] .queue-panel,
+:root[data-theme] .editor-panel,
+:root[data-theme] .srt-panel,
+:root[data-theme] .player-panel,
+:root[data-theme] .player-9-16 {
+  border-radius: var(--radius-md) !important;
+}
+
+:root[data-theme] .btn-add-primary,
+:root[data-theme] .btn-sec,
+:root[data-theme] .srt-btn,
+:root[data-theme] .editor-tab,
+:root[data-theme] .preset-btn,
+:root[data-theme] .ed-toggle-chip,
+:root[data-theme] .ed-action-btn,
+:root[data-theme] .editor-reset-btn,
+:root[data-theme] .open-folder-btn,
+:root[data-theme] .btn-modal-cancel,
+:root[data-theme] .btn-modal-confirm,
+:root[data-theme] .settings-nav-btn,
+:root[data-theme] .theme-card,
+:root[data-theme] .set-voice-chip,
+:root[data-theme] .video-row,
+:root[data-theme] .vocal-bar,
+:root[data-theme] .ed-text-input,
+:root[data-theme] .ed-select-input,
+:root[data-theme] .srt-text-input,
+:root[data-theme] .srt-role-select,
+:root[data-theme] .srt-lang-select {
+  border-radius: var(--radius-btn, 10px) !important;
+}
+
 .upd-repo-input:focus {
   border-color: rgba(129, 140, 248, 0.7);
 }
@@ -3261,6 +3296,41 @@ body {
 :root[data-theme] .seek-fill,
 :root[data-theme] .row-progress-fill {
   background: linear-gradient(90deg, var(--theme-c1), var(--theme-c2)) !important;
+}
+
+/* ================= LIVE CORNER RADIUS OVERRIDES ================= */
+:root[data-theme] .app-shell,
+:root[data-theme] .modal-card,
+:root[data-theme] .queue-panel,
+:root[data-theme] .editor-panel,
+:root[data-theme] .srt-panel,
+:root[data-theme] .player-panel,
+:root[data-theme] .player-9-16 {
+  border-radius: var(--radius-md) !important;
+}
+
+:root[data-theme] .btn-add-primary,
+:root[data-theme] .btn-sec,
+:root[data-theme] .srt-btn,
+:root[data-theme] .editor-tab,
+:root[data-theme] .preset-btn,
+:root[data-theme] .ed-toggle-chip,
+:root[data-theme] .ed-action-btn,
+:root[data-theme] .editor-reset-btn,
+:root[data-theme] .open-folder-btn,
+:root[data-theme] .btn-modal-cancel,
+:root[data-theme] .btn-modal-confirm,
+:root[data-theme] .settings-nav-btn,
+:root[data-theme] .theme-card,
+:root[data-theme] .set-voice-chip,
+:root[data-theme] .video-row,
+:root[data-theme] .vocal-bar,
+:root[data-theme] .ed-text-input,
+:root[data-theme] .ed-select-input,
+:root[data-theme] .srt-text-input,
+:root[data-theme] .srt-role-select,
+:root[data-theme] .srt-lang-select {
+  border-radius: var(--radius-btn, 10px) !important;
 }
 
 .srt-text-input:focus {
@@ -4293,4 +4363,39 @@ body {
 :root[data-theme] .seek-fill,
 :root[data-theme] .row-progress-fill {
   background: linear-gradient(90deg, var(--theme-c1), var(--theme-c2)) !important;
+}
+
+/* ================= LIVE CORNER RADIUS OVERRIDES ================= */
+:root[data-theme] .app-shell,
+:root[data-theme] .modal-card,
+:root[data-theme] .queue-panel,
+:root[data-theme] .editor-panel,
+:root[data-theme] .srt-panel,
+:root[data-theme] .player-panel,
+:root[data-theme] .player-9-16 {
+  border-radius: var(--radius-md) !important;
+}
+
+:root[data-theme] .btn-add-primary,
+:root[data-theme] .btn-sec,
+:root[data-theme] .srt-btn,
+:root[data-theme] .editor-tab,
+:root[data-theme] .preset-btn,
+:root[data-theme] .ed-toggle-chip,
+:root[data-theme] .ed-action-btn,
+:root[data-theme] .editor-reset-btn,
+:root[data-theme] .open-folder-btn,
+:root[data-theme] .btn-modal-cancel,
+:root[data-theme] .btn-modal-confirm,
+:root[data-theme] .settings-nav-btn,
+:root[data-theme] .theme-card,
+:root[data-theme] .set-voice-chip,
+:root[data-theme] .video-row,
+:root[data-theme] .vocal-bar,
+:root[data-theme] .ed-text-input,
+:root[data-theme] .ed-select-input,
+:root[data-theme] .srt-text-input,
+:root[data-theme] .srt-role-select,
+:root[data-theme] .srt-lang-select {
+  border-radius: var(--radius-btn, 10px) !important;
 }

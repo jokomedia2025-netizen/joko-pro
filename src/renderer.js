@@ -2247,10 +2247,12 @@
 
   function applyAppThemeAndPrefs(s) {
     clickSoundEnabled = s.clickSound !== false;
-    const rad = Math.max(0, Math.min(24, Number(s.cornerRadius ?? 16)));
+    const rad = Math.max(0, Math.min(28, Number(s.cornerRadius ?? 16)));
+    const btnRad = rad === 0 ? 0 : Math.max(4, Math.round(rad * 0.65));
     document.documentElement.setAttribute('data-theme', s.theme || 'midnight');
     document.documentElement.style.setProperty('--radius-md', `${rad}px`);
-    document.documentElement.style.setProperty('--radius-lg', `${Math.min(28, rad + 4)}px`);
+    document.documentElement.style.setProperty('--radius-lg', `${rad === 0 ? 0 : Math.min(32, rad + 4)}px`);
+    document.documentElement.style.setProperty('--radius-btn', `${btnRad}px`);
     if (s.appFont) {
       document.documentElement.style.setProperty('--font-khmer', `"${s.appFont}", "Kantumruy Pro", "Noto Sans Khmer", sans-serif`);
     }
