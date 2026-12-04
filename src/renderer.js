@@ -2060,46 +2060,53 @@
     }
   });
 
-  btnSrtTranslate.addEventListener('click', () => {
-    const sel = getSelectedVideoItem();
-    if (!sel) {
-      showToast('សូមបញ្ចូល និងជ្រើសរើសវីដេអូជាមុនសិន!', 'warning');
-      return;
-    }
-    handleCopyPrompt(sel, 'gender');
-  });
-
-  btnSrtRecap.addEventListener('click', () => {
-    const sel = getSelectedVideoItem();
-    if (!sel) {
-      showToast('សូមបញ្ចូល និងជ្រើសរើសវីដេអូជាមុនសិន!', 'warning');
-      return;
-    }
-    handleCopyPrompt(sel, 'summary');
-  });
-
-  btnSrtDubAll.addEventListener('click', async () => {
-    const sel = getSelectedVideoItem();
-    if (!sel) {
-      showToast('សូមបញ្ចូល និងជ្រើសរើសវីដេអូជាមុនសិន!', 'warning');
-      return;
-    }
-    if (!srtCues.length) {
-      const clip = await api.readClipboardText();
-      const ok = await loadSrtIntoTable(clip);
-      if (!ok) {
-        showToast('សូមចុច «បម្លែងអក្សរ» ឬ Copy SRT ជាមុនសិន!', 'warning', 3500);
+  if (btnSrtTranslate) {
+    btnSrtTranslate.addEventListener('click', () => {
+      const sel = getSelectedVideoItem();
+      if (!sel) {
+        showToast('សូមបញ្ចូល និងជ្រើសរើសវីដេអូជាមុនសិន!', 'warning');
         return;
       }
-    }
-    srtCues.forEach((c) => { c.status = 'busy'; });
-    renderSrtTable();
-    await handleDubVideo(sel);
-    srtCues.forEach((c) => { c.status = sel.status === 'done' ? 'done' : 'err'; });
-    renderSrtTable();
-  });
+      handleCopyPrompt(sel, 'gender');
+    });
+  }
+
+  if (btnSrtRecap) {
+    btnSrtRecap.addEventListener('click', () => {
+      const sel = getSelectedVideoItem();
+      if (!sel) {
+        showToast('សូមបញ្ចូល និងជ្រើសរើសវីដេអូជាមុនសិន!', 'warning');
+        return;
+      }
+      handleCopyPrompt(sel, 'summary');
+    });
+  }
+
+  if (btnSrtDubAll) {
+    btnSrtDubAll.addEventListener('click', async () => {
+      const sel = getSelectedVideoItem();
+      if (!sel) {
+        showToast('សូមបញ្ចូល និងជ្រើសរើសវីដេអូជាមុនសិន!', 'warning');
+        return;
+      }
+      if (!srtCues.length) {
+        const clip = await api.readClipboardText();
+        const ok = await loadSrtIntoTable(clip);
+        if (!ok) {
+          showToast('សូមចុច «បម្លែងអក្សរ» ឬ Copy SRT ជាមុនសិន!', 'warning', 3500);
+          return;
+        }
+      }
+      srtCues.forEach((c) => { c.status = 'busy'; });
+      renderSrtTable();
+      await handleDubVideo(sel);
+      srtCues.forEach((c) => { c.status = sel.status === 'done' ? 'done' : 'err'; });
+      renderSrtTable();
+    });
+  }
 
   // ================= AUTO SRT, AUTO TRANSLATE & AI SETTINGS =================
+  const autoAiTargetLang = document.getElementById('autoAiTargetLang');
   const btnAutoSrt = document.getElementById('btnAutoSrt');
   const btnAutoTranslate = document.getElementById('btnAutoTranslate');
   const btnAiSettings = document.getElementById('btnAiSettings');
@@ -2141,7 +2148,7 @@
       btnAutoSrt.disabled = true;
       btnAutoSrt.textContent = '...';
       try {
-        const lang = window.jokoI18n ? window.jokoI18n.getLang() : 'km';
+        const lang = (autoAiTargetLang && autoAiTargetLang.value) || 'km';
         const res = await api.autoSrt({ videoPath: sel.path, targetLang: lang });
         if (!res || !res.ok) {
           if (res && res.error === 'MISSING_API_KEY') {
@@ -2175,7 +2182,7 @@
       btnAutoTranslate.disabled = true;
       btnAutoTranslate.textContent = '...';
       try {
-        const lang = window.jokoI18n ? window.jokoI18n.getLang() : 'km';
+        const lang = (autoAiTargetLang && autoAiTargetLang.value) || 'km';
         const res = await api.autoTranslate({
           cues: srtCues.map((c) => ({ index: c.index, text: c.text })),
           targetLang: lang,

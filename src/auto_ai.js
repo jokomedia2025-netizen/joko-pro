@@ -35,7 +35,7 @@ function httpsRequestJson(url, { method = 'GET', headers = {}, body = null, time
 async function freeGoogleTranslate(text, targetLang = 'km') {
   const clean = String(text || '').trim();
   if (!clean) return clean;
-  const tl = targetLang === 'en' ? 'en' : 'km';
+  const tl = targetLang === 'en' ? 'en' : targetLang === 'zh' ? 'zh-CN' : 'km';
   const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${tl}&dt=t&q=${encodeURIComponent(clean)}`;
   const data = await httpsRequestJson(url, { timeoutMs: 20000 });
   if (!Array.isArray(data) || !Array.isArray(data[0])) return clean;
@@ -140,13 +140,13 @@ async function callGroqChat({ apiKey, systemPrompt, userPrompt }) {
 }
 
 async function autoTranslateCues({ cues = [], targetLang = 'km', apiKey = '' }) {
-  const langName = targetLang === 'en' ? 'English' : 'Khmer (Cambodian)';
+  const langName = targetLang === 'en' ? 'English' : targetLang === 'zh' ? 'Simplified Chinese' : 'Khmer (Cambodian)';
   const key = String(apiKey || '').trim();
 
   if (!key) {
     const out = [];
     for (const c of cues) {
-      const translated = await freeGoogleTranslate(c.text, targetLang === 'en' ? 'en' : 'km');
+      const translated = await freeGoogleTranslate(c.text, targetLang);
       out.push({ ...c, text: translated });
     }
     return { cues: out, mode: 'free' };
@@ -205,8 +205,9 @@ async function autoTranscribeVideo({ videoPath, tempDir, apiKey, targetLang = 'k
     if (key.startsWith('gsk_')) {
       const whisperRes = await callGroqWhisper({ apiKey: key, mp3Path });
       const segs = Array.isArray(whisperRes?.segments) ? whisperRes.segments : [];
+      const tl = targetLang === 'en' ? 'en' : targetLang === 'zh' ? 'zh' : 'km';
       if (!segs.length && whisperRes?.text) {
-        const translated = targetLang === 'km' ? await freeGoogleTranslate(whisperRes.text, 'km') : whisperRes.text;
+        const translated = await freeGoogleTranslate(whisperRes.text, tl);
         return `1\n00:00:00,000 --> 00:00:05,000\n${translated}\n`;
       }
       const lines = [];
@@ -214,7 +215,7 @@ async function autoTranscribeVideo({ videoPath, tempDir, apiKey, targetLang = 'k
         const seg = segs[i];
         const rawTxt = String(seg.text || '').trim();
         if (!rawTxt) continue;
-        const finalTxt = targetLang === 'km' ? await freeGoogleTranslate(rawTxt, 'km') : rawTxt;
+        const finalTxt = await freeGoogleTranslate(rawTxt, tl);
         lines.push(`${lines.length + 1}\n${fmtSrtTs(seg.start)} --> ${fmtSrtTs(seg.end)}\n${finalTxt}`);
       }
       return lines.join('\n\n') + '\n';
@@ -224,7 +225,9 @@ async function autoTranscribeVideo({ videoPath, tempDir, apiKey, targetLang = 'k
     const langHint =
       targetLang === 'km'
         ? 'Translate all spoken dialogue directly into natural spoken Khmer (Cambodian) and include speaker gender tag like (ប្រុស) or (ស្រី) at the start of each line if clear.'
-        : 'Transcribe all spoken dialogue accurately into English and include speaker gender tag like (Male) or (Female) at the start of each line if clear.';
+        : targetLang === 'zh'
+          ? 'Transcribe or translate all spoken dialogue accurately into Simplified Chinese.'
+          : 'Transcribe all spoken dialogue accurately into English and include speaker gender tag like (Male) or (Female) at the start of each line if clear.';
     const sysPrompt = 'You are an expert video subtitle & dubbing transcriber. Output ONLY valid raw SRT subtitle format.';
     const userPrompt =
       `Listen to this audio and output valid SRT subtitles with accurate HH:MM:SS,mmm --> HH:MM:SS,mmm timestamps.\n` +

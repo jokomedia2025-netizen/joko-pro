@@ -449,12 +449,14 @@
             <div class="srt-actions">
               <button class="srt-btn srt-btn-dark" id="btnSrtPaste" data-i18n-title="srtPasteTitle" data-i18n="srtPasteBtn" title="បញ្ចូល / បម្លែងអក្សរ SRT ពី Clipboard">បម្លែងអក្សរ</button>
               <button class="srt-btn srt-btn-teal" id="btnSrtSave" data-i18n-title="srtSaveTitle" data-i18n="srtSaveBtn" title="រក្សាទុកជាឯកសារ .SRT">រក្សាទុក .SRT</button>
-              <button class="srt-btn srt-btn-amber" id="btnSrtTranslate" data-i18n-title="srtTranslateTitle" title="Copy វីដេអូ + Prompt បកប្រែ (៨ តួអង្គ)">Translate</button>
-              <button class="srt-btn srt-btn-rose" id="btnSrtRecap" data-i18n-title="srtRecapTitle" title="Copy វីដេអូ + Prompt បែបពន្យល់">Recap</button>
-              <button class="srt-btn srt-btn-cyan" id="btnAutoSrt" data-i18n-title="autoSrtTitle" title="ដកស្រង់អក្សរពីវីដេអូដោយស្វ័យប្រវត្តិ (Gemini AI)">✨ Auto SRT</button>
+              <select id="autoAiTargetLang" class="srt-lang-select" title="ភាសាគោលដៅ (Target Language)">
+                <option value="km">🇰🇭 ខ្មែរ</option>
+                <option value="zh">🇨🇳 中文</option>
+                <option value="en">🇺🇸 English</option>
+              </select>
+              <button class="srt-btn srt-btn-cyan" id="btnAutoSrt" data-i18n-title="autoSrtTitle" title="ដកស្រង់អក្សរពីវីដេអូដោយស្វ័យប្រវត្តិ">✨ Auto SRT</button>
               <button class="srt-btn srt-btn-indigo" id="btnAutoTranslate" data-i18n-title="autoTranslateTitle" title="បកប្រែតារាង SRT ដោយស្វ័យប្រវត្តិក្នុងកម្មវិធី">🌐 Auto Trans</button>
-              <button class="srt-btn srt-btn-dark" id="btnAiSettings" data-i18n-title="aiSettingsTitle" title="កំណត់ Gemini API Key">⚙️</button>
-              <button class="srt-btn srt-btn-purple" id="btnSrtDubAll" data-i18n-title="srtDubAllTitle" data-i18n="srtDubAllBtn" title="បំលែងសំឡេងតារាង SRT ទាំងអស់">បំលែងសំឡេង</button>
+              <button class="srt-btn srt-btn-dark" id="btnAiSettings" data-i18n-title="aiSettingsTitle" title="កំណត់ API Key">⚙️</button>
             </div>
           </div>
 
