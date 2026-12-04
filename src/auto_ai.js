@@ -119,7 +119,37 @@ async function callGroqWhisper({ apiKey, mp3Path }) {
   return res;
 }
 
+let cachedGroqChatModel = '';
+async function pickGroqChatModel(apiKey) {
+  if (cachedGroqChatModel) return cachedGroqChatModel;
+  const preferred = [
+    'llama-3.3-70b-versatile',
+    'llama-3.1-8b-instant',
+    'meta-llama/llama-4-scout-17b-16e-instruct',
+    'qwen-qwq-32b',
+    'gemma2-9b-it',
+    'mixtral-8x7b-32768',
+  ];
+  try {
+    const res = await httpsRequestJson('https://api.groq.com/openai/v1/models', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${apiKey}` },
+      timeoutMs: 15000,
+    });
+    const ids = (Array.isArray(res?.data) ? res.data : [])
+      .map((m) => m.id)
+      .filter((id) => id && !/whisper|guard|tts|distil-whisper/i.test(id));
+    const match = preferred.find((p) => ids.includes(p)) || ids[0];
+    if (match) {
+      cachedGroqChatModel = match;
+      return match;
+    }
+  } catch {}
+  return 'llama-3.1-8b-instant';
+}
+
 async function callGroqChat({ apiKey, systemPrompt, userPrompt }) {
+  const model = await pickGroqChatModel(apiKey);
   const res = await httpsRequestJson('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -127,7 +157,7 @@ async function callGroqChat({ apiKey, systemPrompt, userPrompt }) {
       'Content-Type': 'application/json',
     },
     body: {
-      model: 'llama-3.3-70b-versatile',
+      model,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
@@ -182,17 +212,21 @@ async function translateAndClassifyWithLlm({ items, targetLang, apiKey }) {
 async function autoTranslateCues({ cues = [], targetLang = 'km', apiKey = '' }) {
   const key = String(apiKey || '').trim();
 
-  if (!key) {
-    const out = [];
-    for (const c of cues) {
-      const translated = await freeGoogleTranslate(c.text, targetLang);
-      out.push({ ...c, text: translated });
+  if (key) {
+    try {
+      const out = await translateAndClassifyWithLlm({ items: cues, targetLang, apiKey: key });
+      return { cues: out, mode: key.startsWith('gsk_') ? 'groq' : 'gemini' };
+    } catch {
+      // Fallback to free Google Translate if LLM model/quota fails
     }
-    return { cues: out, mode: 'free' };
   }
 
-  const out = await translateAndClassifyWithLlm({ items: cues, targetLang, apiKey: key });
-  return { cues: out, mode: key.startsWith('gsk_') ? 'groq' : 'gemini' };
+  const out = [];
+  for (const c of cues) {
+    const translated = await freeGoogleTranslate(c.text, targetLang);
+    out.push({ ...c, text: translated });
+  }
+  return { cues: out, mode: 'free' };
 }
 
 function extractAudioMp3(videoPath, outMp3Path) {
