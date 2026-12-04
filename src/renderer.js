@@ -2192,6 +2192,7 @@
     crimson: { accent: '#f43f5e', orb1: 'rgba(244, 63, 94, 0.24)', orb2: 'rgba(168, 85, 247, 0.2)' },
     amber: { accent: '#f59e0b', orb1: 'rgba(245, 158, 11, 0.24)', orb2: 'rgba(234, 88, 12, 0.2)' },
     ocean: { accent: '#06b6d4', orb1: 'rgba(6, 182, 212, 0.26)', orb2: 'rgba(59, 130, 246, 0.22)' },
+    violet: { accent: '#a855f7', orb1: 'rgba(168, 85, 247, 0.26)', orb2: 'rgba(236, 72, 153, 0.22)' },
   };
 
   let appSettings = {
