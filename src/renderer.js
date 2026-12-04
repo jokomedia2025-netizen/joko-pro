@@ -908,6 +908,11 @@
   const edSubSize = document.getElementById('edSubSize');
   const edSubBottom = document.getElementById('edSubBottom');
   const edSubColor = document.getElementById('edSubColor');
+  const edSubOutline = document.getElementById('edSubOutline');
+  const edSubFont = document.getElementById('edSubFont');
+  const subPresetCards = document.querySelectorAll('.sub-preset-card[data-subpreset]');
+  const subAnimBtns = document.querySelectorAll('.preset-btn[data-subanim]');
+  const subColorSwatches = document.querySelectorAll('.sub-swatch[data-color]');
   const valSubSize = document.getElementById('valSubSize');
   const valSubBottom = document.getElementById('valSubBottom');
 
@@ -925,8 +930,19 @@
     logo: { enabled: false, path: '', position: 'top-right', xPct: null, yPct: null, size: 18, opacity: 85 },
     ads: { enabled: false, path: '', isVideo: false, position: 'bottom-center', xPct: null, yPct: 82, size: 45, opacity: 95, speed: 3 },
     adsText: { enabled: false, text: '', position: 'bottom-center', xPct: null, yPct: 76, fontSize: 18, color: '#fde047', bgBox: true, bgColor: '#0f172a', speed: 3 },
-    subtitle: { enabled: false, fontSize: 18, bottomPct: 10, color: '#ffffff', bgBox: true },
+    subtitle: { enabled: false, preset: '', fontName: 'Kantumruy Pro', animation: 'none', fontSize: 18, bottomPct: 10, color: '#ffffff', outlineColor: '#000000', bgBox: true },
   });
+
+  const SUB_PRESETS = {
+    cinema:  { fontSize: 22, color: '#ffffff', outlineColor: '#000000', bgBox: false, animation: 'fade' },
+    viral:   { fontSize: 24, color: '#fde047', outlineColor: '#000000', bgBox: false, animation: 'pop' },
+    drama:   { fontSize: 20, color: '#ffffff', outlineColor: '#000000', bgBox: true,  animation: 'none' },
+    romance: { fontSize: 22, color: '#f9a8d4', outlineColor: '#831843', bgBox: false, animation: 'fade' },
+    action:  { fontSize: 24, color: '#fb923c', outlineColor: '#431407', bgBox: true,  animation: 'pop' },
+    neon:    { fontSize: 22, color: '#93c5fd', outlineColor: '#1d4ed8', bgBox: false, animation: 'fade' },
+    mint:    { fontSize: 20, color: '#86efac', outlineColor: '#064e3b', bgBox: true,  animation: 'none' },
+    gold:    { fontSize: 23, color: '#fde047', outlineColor: '#422006', bgBox: true,  animation: 'pop' },
+  };
 
   let videoEditor = DEFAULT_EDITOR();
   let activeBlurIdx = 0;
@@ -1089,6 +1105,11 @@
     edSubSize.value = videoEditor.subtitle.fontSize;
     edSubBottom.value = videoEditor.subtitle.bottomPct;
     edSubColor.value = videoEditor.subtitle.color;
+    if (edSubOutline) edSubOutline.value = videoEditor.subtitle.outlineColor || '#000000';
+    if (edSubFont) edSubFont.value = videoEditor.subtitle.fontName || 'Kantumruy Pro';
+    subPresetCards.forEach((c) => c.classList.toggle('active', c.dataset.subpreset === videoEditor.subtitle.preset));
+    subAnimBtns.forEach((b) => b.classList.toggle('active', b.dataset.subanim === videoEditor.subtitle.animation));
+    subColorSwatches.forEach((s) => s.classList.toggle('active', s.dataset.color.toLowerCase() === String(videoEditor.subtitle.color).toLowerCase()));
     valSubSize.textContent = `${videoEditor.subtitle.fontSize}px`;
     valSubBottom.textContent = `${videoEditor.subtitle.bottomPct}%`;
 
@@ -1572,7 +1593,48 @@
   });
   edSubColor.addEventListener('input', () => {
     videoEditor.subtitle.color = edSubColor.value;
+    videoEditor.subtitle.preset = '';
     syncEditorUiAndPreview();
+  });
+  if (edSubOutline) {
+    edSubOutline.addEventListener('input', () => {
+      videoEditor.subtitle.outlineColor = edSubOutline.value;
+      videoEditor.subtitle.preset = '';
+      syncEditorUiAndPreview();
+    });
+  }
+  if (edSubFont) {
+    edSubFont.addEventListener('change', () => {
+      videoEditor.subtitle.fontName = edSubFont.value;
+      syncEditorUiAndPreview();
+    });
+  }
+  subPresetCards.forEach((card) => {
+    card.addEventListener('click', () => {
+      const p = SUB_PRESETS[card.dataset.subpreset];
+      if (!p) return;
+      videoEditor.subtitle.enabled = true;
+      videoEditor.subtitle.preset = card.dataset.subpreset;
+      videoEditor.subtitle.fontSize = p.fontSize;
+      videoEditor.subtitle.color = p.color;
+      videoEditor.subtitle.outlineColor = p.outlineColor;
+      videoEditor.subtitle.bgBox = p.bgBox;
+      videoEditor.subtitle.animation = p.animation;
+      syncEditorUiAndPreview();
+    });
+  });
+  subAnimBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      videoEditor.subtitle.animation = btn.dataset.subanim;
+      syncEditorUiAndPreview();
+    });
+  });
+  subColorSwatches.forEach((sw) => {
+    sw.addEventListener('click', () => {
+      videoEditor.subtitle.color = sw.dataset.color;
+      videoEditor.subtitle.preset = '';
+      syncEditorUiAndPreview();
+    });
   });
 
   btnEditorReset.addEventListener('click', () => {
@@ -1652,22 +1714,39 @@
     return videos[0] || null;
   }
 
+  let lastSubTextShown = '';
   function updateLiveSubtitleOverlay() {
     if (!videoEditor.subtitle.enabled || !srtCues.length) {
       previewSubtitleBox.classList.add('hidden');
+      lastSubTextShown = '';
       return;
     }
     const nowMs = (videoPlayer.currentTime || 0) * 1000;
     const match = srtCues.find((c) => nowMs >= c.startMs && nowMs <= c.endMs);
     if (!match || !match.text) {
       previewSubtitleBox.classList.add('hidden');
+      lastSubTextShown = '';
       return;
     }
     previewSubtitleBox.classList.remove('hidden');
-    previewSubtitleBox.textContent = match.text;
+    if (match.text !== lastSubTextShown) {
+      lastSubTextShown = match.text;
+      previewSubtitleBox.textContent = match.text;
+      previewSubtitleBox.classList.remove('anim-pop', 'anim-fade');
+      if (videoEditor.subtitle.animation === 'pop') {
+        void previewSubtitleBox.offsetWidth;
+        previewSubtitleBox.classList.add('anim-pop');
+      } else if (videoEditor.subtitle.animation === 'fade') {
+        void previewSubtitleBox.offsetWidth;
+        previewSubtitleBox.classList.add('anim-fade');
+      }
+    }
+    const oc = videoEditor.subtitle.outlineColor || '#000000';
+    previewSubtitleBox.style.fontFamily = `"${videoEditor.subtitle.fontName || 'Kantumruy Pro'}", "Noto Sans Khmer", sans-serif`;
     previewSubtitleBox.style.fontSize = `${Math.max(10, Math.round(videoEditor.subtitle.fontSize * 0.72))}px`;
     previewSubtitleBox.style.bottom = `${videoEditor.subtitle.bottomPct}%`;
     previewSubtitleBox.style.color = videoEditor.subtitle.color;
+    previewSubtitleBox.style.textShadow = `0 1px 3px ${oc}, 0 0 2px ${oc}`;
     previewSubtitleBox.style.background = videoEditor.subtitle.bgBox ? 'rgba(0, 0, 0, 0.62)' : 'transparent';
   }
 

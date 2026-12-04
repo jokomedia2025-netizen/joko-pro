@@ -396,13 +396,56 @@ function buildVideoFilterGraph({ videoEditor, subtitleSrtPath, logoInputIndex, a
   if (ed.subtitle && ed.subtitle.enabled && subtitleSrtPath && fs.existsSync(subtitleSrtPath)) {
     const fontSize = Math.max(12, Math.min(48, Math.round(Number(ed.subtitle.fontSize) || 22)));
     const bottomPct = Math.max(2, Math.min(40, Number(ed.subtitle.bottomPct) || 8));
+    const vidW = (meta && meta.width) || 720;
     const vidH = (meta && meta.height) || 1280;
     const marginV = Math.round((vidH * bottomPct) / 100 / 3);
+    const fontName = String(ed.subtitle.fontName || 'Kantumruy Pro').replace(/[,']/g, '');
     const bgr = hexToAssBgr(ed.subtitle.color || '#ffffff');
+    const outBgr = hexToAssBgr(ed.subtitle.outlineColor || '#000000');
     const bgBox = ed.subtitle.bgBox !== false;
-    const esc = escapeFfmpegFilterPath(subtitleSrtPath);
-    const style = `FontName=Kantumruy Pro,FontSize=${fontSize},PrimaryColour=&H00${bgr},BackColour=&H90000000,BorderStyle=${bgBox ? 3 : 1},Outline=${bgBox ? 1 : 2},Shadow=0,MarginV=${marginV}`;
-    filterParts.push(`[${curLabel}]subtitles=filename='${esc}':force_style='${style}'[vsub_out]`);
+    const anim = ed.subtitle.animation || 'none';
+
+    if (anim === 'pop' || anim === 'fade') {
+      const assPath = subtitleSrtPath.replace(/\.srt$/i, '') + '_anim.ass';
+      const srtRaw = fs.readFileSync(subtitleSrtPath, 'utf8').replace(/\r\n/g, '\n');
+      const blocks = srtRaw.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
+      const tag = anim === 'pop' ? '{\\fscx85\\fscy85\\t(0,140,\\fscx100\\fscy100)}' : '{\\fad(160,100)}';
+      const toAssTs = (ts) => {
+        const m = ts.trim().match(/^(\d+):(\d{2}):(\d{2})[,.](\d{3})$/);
+        if (!m) return '0:00:00.00';
+        return `${Number(m[1])}:${m[2]}:${m[3]}.${m[4].slice(0, 2)}`;
+      };
+      const assHeader = [
+        '[Script Info]',
+        'ScriptType: v4.00+',
+        `PlayResX: ${vidW}`,
+        `PlayResY: ${vidH}`,
+        '',
+        '[V4+ Styles]',
+        'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+        `Style: Default,${fontName},${Math.round(fontSize * 1.4)},&H00${bgr},&H00${bgr},&H00${outBgr},&H90000000,1,0,0,0,100,100,0,0,${bgBox ? 3 : 1},${bgBox ? 1 : 2},0,2,20,20,${Math.round((vidH * bottomPct) / 100)},1`,
+        '',
+        '[Events]',
+        'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+      ];
+      const events = [];
+      for (const blk of blocks) {
+        const lines = blk.split('\n');
+        const tsIdx = lines.findIndex((l) => l.includes('-->'));
+        if (tsIdx === -1) continue;
+        const [sTs, eTs] = lines[tsIdx].split('-->');
+        const txt = lines.slice(tsIdx + 1).join('\\N').trim();
+        if (!txt) continue;
+        events.push(`Dialogue: 0,${toAssTs(sTs)},${toAssTs(eTs)},Default,,0,0,0,,${tag}${txt}`);
+      }
+      fs.writeFileSync(assPath, [...assHeader, ...events].join('\n'), 'utf8');
+      const escAss = escapeFfmpegFilterPath(assPath);
+      filterParts.push(`[${curLabel}]subtitles=filename='${escAss}'[vsub_out]`);
+    } else {
+      const esc = escapeFfmpegFilterPath(subtitleSrtPath);
+      const style = `FontName=${fontName},FontSize=${fontSize},PrimaryColour=&H00${bgr},OutlineColour=&H00${outBgr},BackColour=&H90000000,BorderStyle=${bgBox ? 3 : 1},Outline=${bgBox ? 1 : 2},Shadow=0,MarginV=${marginV}`;
+      filterParts.push(`[${curLabel}]subtitles=filename='${esc}':force_style='${style}'[vsub_out]`);
+    }
     curLabel = 'vsub_out';
   }
 

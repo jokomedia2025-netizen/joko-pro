@@ -71,6 +71,13 @@
       subSizeLabel: 'ទំហំអក្សរ (px)',
       subBottomLabel: 'ទីតាំងពីក្រោម (%)',
       subColorLabel: 'ពណ៌អក្សរ',
+      subPresetsLabel: 'គំរូរចនាអក្សរស្រាប់ៗ (8 Presets)',
+      subFontLabel: 'ពុម្ពអក្សរ (Font)',
+      subAnimLabel: 'ចលនាអក្សរ (Subtitle Animation)',
+      subAnimNone: 'ធម្មតា (None)',
+      subAnimPop: 'លោត (Pop-in)',
+      subAnimFade: 'រសាត់ (Fade)',
+      subOutlineLabel: 'ពណ៌គែម',
 
       // SRT Panel
       srtTitle: 'តារាង SRT',
@@ -211,6 +218,13 @@
       subSizeLabel: 'Font Size (px)',
       subBottomLabel: 'Bottom Margin (%)',
       subColorLabel: 'Text Color',
+      subPresetsLabel: 'Style Presets (8 Presets)',
+      subFontLabel: 'Font Family',
+      subAnimLabel: 'Subtitle Animation',
+      subAnimNone: 'None',
+      subAnimPop: 'Pop-in',
+      subAnimFade: 'Fade',
+      subOutlineLabel: 'Outline',
 
       // SRT Panel
       srtTitle: 'SRT Table',

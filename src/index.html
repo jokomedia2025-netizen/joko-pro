@@ -343,7 +343,61 @@
                     <span class="ed-chip-badge" id="badgeEdSubBox">ON</span>
                   </button>
                 </div>
-                <div class="ed-slider-grid">
+
+                <div class="ed-sub-label" data-i18n="subPresetsLabel">គំរូរចនាអក្សរស្រាប់ៗ (8 Presets)</div>
+                <div class="sub-preset-grid" id="subPresetGrid">
+                  <button class="sub-preset-card" data-subpreset="cinema">
+                    <span class="sub-preset-name">Cinema · 22px</span>
+                    <span class="sub-preset-sample" style="color:#ffffff;text-shadow:0 1px 4px #000;">សួស្តី! រឿងថ្មី</span>
+                  </button>
+                  <button class="sub-preset-card" data-subpreset="viral">
+                    <span class="sub-preset-name">Viral · 24px</span>
+                    <span class="sub-preset-sample" style="color:#facc15;text-shadow:0 1px 4px #000;font-weight:800;">រំភើបខ្លាំង!</span>
+                  </button>
+                  <button class="sub-preset-card" data-subpreset="drama">
+                    <span class="sub-preset-name">Drama · 20px</span>
+                    <span class="sub-preset-sample" style="color:#ffffff;background:rgba(0,0,0,0.75);padding:1px 6px;border-radius:4px;">សាច់រឿងភាគ</span>
+                  </button>
+                  <button class="sub-preset-card" data-subpreset="romance">
+                    <span class="sub-preset-name">Romance · 22px</span>
+                    <span class="sub-preset-sample" style="color:#f9a8d4;text-shadow:0 1px 4px #831843;">ស្នេហាផ្អែម</span>
+                  </button>
+                  <button class="sub-preset-card" data-subpreset="action">
+                    <span class="sub-preset-name">Action · 24px</span>
+                    <span class="sub-preset-sample" style="color:#fb923c;background:rgba(67,20,7,0.75);padding:1px 6px;border-radius:4px;font-weight:800;">ប្រយុទ្ធ!</span>
+                  </button>
+                  <button class="sub-preset-card" data-subpreset="neon">
+                    <span class="sub-preset-name">Neon · 22px</span>
+                    <span class="sub-preset-sample" style="color:#93c5fd;text-shadow:0 0 6px #2563eb;">អនាគតថ្មី</span>
+                  </button>
+                  <button class="sub-preset-card" data-subpreset="mint">
+                    <span class="sub-preset-name">Mint · 20px</span>
+                    <span class="sub-preset-sample" style="color:#86efac;background:rgba(6,78,59,0.72);padding:1px 6px;border-radius:4px;">ធម្មជាតិស្រស់</span>
+                  </button>
+                  <button class="sub-preset-card" data-subpreset="gold">
+                    <span class="sub-preset-name">Gold · 23px</span>
+                    <span class="sub-preset-sample" style="color:#fde047;background:rgba(66,32,6,0.75);padding:1px 6px;border-radius:4px;">រឿងព្រេង</span>
+                  </button>
+                </div>
+
+                <div class="ed-sub-label" style="margin-top:8px;" data-i18n="subFontLabel">ពុម្ពអក្សរ (Font)</div>
+                <select id="edSubFont" class="ed-select-input">
+                  <option value="Kantumruy Pro">Kantumruy Pro</option>
+                  <option value="Noto Sans Khmer">Noto Sans Khmer</option>
+                  <option value="Khmer OS Battambang">Khmer OS Battambang</option>
+                  <option value="Khmer OS Muol Light">Khmer OS Muol Light</option>
+                  <option value="Khmer OS Siemreap">Khmer OS Siemreap</option>
+                  <option value="Arial">Arial</option>
+                </select>
+
+                <div class="ed-sub-label" style="margin-top:8px;" data-i18n="subAnimLabel">ចលនាអក្សរ (Subtitle Animation)</div>
+                <div class="preset-row" id="subAnimRow">
+                  <button class="preset-btn active" data-subanim="none" data-i18n="subAnimNone">ធម្មតា (None)</button>
+                  <button class="preset-btn" data-subanim="pop" data-i18n="subAnimPop">លោត (Pop-in)</button>
+                  <button class="preset-btn" data-subanim="fade" data-i18n="subAnimFade">រសាត់ (Fade)</button>
+                </div>
+
+                <div class="ed-slider-grid" style="margin-top:8px;">
                   <div class="ed-slider-item">
                     <div class="ed-slider-top"><span data-i18n="subSizeLabel">ទំហំអក្សរ (px)</span><span id="valSubSize">18px</span></div>
                     <input type="range" id="edSubSize" min="12" max="40" step="1" value="18" />
@@ -352,11 +406,21 @@
                     <div class="ed-slider-top"><span data-i18n="subBottomLabel">ទីតាំងពីក្រោម (%)</span><span id="valSubBottom">10%</span></div>
                     <input type="range" id="edSubBottom" min="2" max="35" step="1" value="10" />
                   </div>
-                  <div class="ed-slider-item" style="grid-column: span 2;">
-                    <div class="ed-slider-top">
-                      <span data-i18n="subColorLabel">ពណ៌អក្សរ</span>
-                      <input type="color" id="edSubColor" value="#ffffff" style="width:36px;height:20px;border:none;background:none;cursor:pointer;" />
-                    </div>
+                </div>
+
+                <div class="sub-color-row">
+                  <div class="sub-swatches" id="subColorSwatches">
+                    <button class="sub-swatch active" data-color="#ffffff" style="background:#ffffff;" title="White"></button>
+                    <button class="sub-swatch" data-color="#fde047" style="background:#fde047;" title="Yellow"></button>
+                    <button class="sub-swatch" data-color="#7dd3fc" style="background:#7dd3fc;" title="Sky"></button>
+                    <button class="sub-swatch" data-color="#86efac" style="background:#86efac;" title="Mint"></button>
+                    <button class="sub-swatch" data-color="#f9a8d4" style="background:#f9a8d4;" title="Pink"></button>
+                    <button class="sub-swatch" data-color="#fb923c" style="background:#fb923c;" title="Orange"></button>
+                    <input type="color" id="edSubColor" value="#ffffff" style="width:28px;height:22px;border:none;background:none;cursor:pointer;" />
+                  </div>
+                  <div class="sub-outline-pick">
+                    <span data-i18n="subOutlineLabel">ពណ៌គែម</span>
+                    <input type="color" id="edSubOutline" value="#000000" style="width:28px;height:20px;border:none;background:none;cursor:pointer;" />
                   </div>
                 </div>
               </div>
