@@ -564,10 +564,15 @@
     updateRowProgressDom(id, percent);
   });
 
-  async function handleDubVideo(item) {
-    if (item.status === 'processing') return;
+  async function handleDubVideo(item, { preferClipboard = true } = {}) {
+    if (!item || item.status === 'processing') return;
 
-    if (!srtCues.length) {
+    if (preferClipboard) {
+      const clip = await api.readClipboardText();
+      if (clip && clip.trim()) {
+        await loadSrtIntoTable(clip);
+      }
+    } else if (!srtCues.length) {
       const clip = await api.readClipboardText();
       if (clip && clip.trim()) {
         await loadSrtIntoTable(clip);
@@ -2099,7 +2104,7 @@
       }
       srtCues.forEach((c) => { c.status = 'busy'; });
       renderSrtTable();
-      await handleDubVideo(sel);
+      await handleDubVideo(sel, { preferClipboard: false });
       srtCues.forEach((c) => { c.status = sel.status === 'done' ? 'done' : 'err'; });
       renderSrtTable();
     });
