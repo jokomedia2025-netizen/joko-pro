@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('joko', {
   saveAiSettings: (settings) => ipcRenderer.invoke('ai:saveSettings', settings),
   autoTranslate: (payload) => ipcRenderer.invoke('ai:autoTranslate', payload),
   autoSrt: (payload) => ipcRenderer.invoke('ai:autoSrt', payload),
+  checkAiPool: (payload) => ipcRenderer.invoke('ai:checkPool', payload),
   synthCue: (payload) => ipcRenderer.invoke('dub:synthCue', payload),
   startDubbing: (payload) => ipcRenderer.invoke('dub:start', payload),
   onDubProgress: (cb) => {

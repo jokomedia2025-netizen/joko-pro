@@ -392,8 +392,83 @@ async function autoTranscribeVideo({ videoPath, tempDir, settings = {}, apiKey =
   }
 }
 
+function maskKey(k) {
+  const s = String(k || '').trim();
+  if (s.length <= 10) return '****';
+  return `${s.slice(0, 5)}***${s.slice(-4)}`;
+}
+
+async function pingEndpoint(url, headers = {}) {
+  const t0 = Date.now();
+  try {
+    await httpsRequestJson(url, { method: 'GET', headers, timeoutMs: 12000 });
+    return { ok: true, latencyMs: Date.now() - t0 };
+  } catch (err) {
+    return { ok: false, latencyMs: Date.now() - t0, error: err.message };
+  }
+}
+
+async function checkAiPool(settings = {}, { runLiveTest = false } = {}) {
+  const nodes = [
+    { id: 'engine_ffmpeg', label: 'FFmpeg Export', kind: 'Local', ok: true, statusText: 'Ready', latencyMs: 1 },
+    { id: 'engine_tts', label: 'Edge-TTS', kind: 'Voice', ok: true, statusText: 'Ready', latencyMs: 1 },
+    { id: 'engine_demucs', label: 'Demucs BGM', kind: 'Audio', ok: true, statusText: 'Ready', latencyMs: 1 },
+  ];
+
+  const gKeys = String(settings.geminiKeys || settings.geminiApiKey || '')
+    .split(/\r?\n/)
+    .map((k) => k.trim())
+    .filter(Boolean);
+  const oKeys = String(settings.openAiKeys || '')
+    .split(/\r?\n/)
+    .map((k) => k.trim())
+    .filter(Boolean);
+
+  for (let i = 0; i < gKeys.length; i++) {
+    const k = gKeys[i];
+    const isGroq = k.startsWith('gsk_');
+    let res = { ok: true, latencyMs: 0 };
+    if (runLiveTest) {
+      res = isGroq
+        ? await pingEndpoint('https://api.groq.com/openai/v1/models', { Authorization: `Bearer ${k}` })
+        : await pingEndpoint(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(k)}`);
+    }
+    nodes.push({
+      id: `g_${i}`,
+      label: `${isGroq ? 'Groq' : 'Gemini'} ${maskKey(k)}`,
+      kind: isGroq ? 'GROQ' : 'GEMINI',
+      ok: res.ok,
+      statusText: res.ok ? (runLiveTest ? `${res.latencyMs}ms` : 'Ready') : 'Error',
+      latencyMs: res.latencyMs,
+      error: res.error || '',
+    });
+  }
+
+  const base = String(settings.openAiBaseUrl || 'https://api.groq.com/openai/v1').replace(/\/+$/, '');
+  for (let i = 0; i < oKeys.length; i++) {
+    const k = oKeys[i];
+    const isGroq = k.startsWith('gsk_') || /groq\.com/i.test(base);
+    let res = { ok: true, latencyMs: 0 };
+    if (runLiveTest) {
+      res = await pingEndpoint(`${base}/models`, { Authorization: `Bearer ${k}` });
+    }
+    nodes.push({
+      id: `o_${i}`,
+      label: `${isGroq ? 'Groq' : 'API'} ${maskKey(k)}`,
+      kind: isGroq ? 'GROQ' : 'OPENAI',
+      ok: res.ok,
+      statusText: res.ok ? (runLiveTest ? `${res.latencyMs}ms` : 'Ready') : 'Error',
+      latencyMs: res.latencyMs,
+      error: res.error || '',
+    });
+  }
+
+  return nodes;
+}
+
 module.exports = {
   autoTranslateCues,
   autoTranscribeVideo,
+  checkAiPool,
 };
 

@@ -7,7 +7,7 @@ const { probeVideo, splitVideoIntoChunks, mergeVideos } = require('./src/media')
 const { runDubbingPipeline, synthesizeSingleCue, shutdownTtsWorker } = require('./src/dubbing');
 const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
-const { autoTranslateCues, autoTranscribeVideo } = require('./src/auto_ai');
+const { autoTranslateCues, autoTranscribeVideo, checkAiPool } = require('./src/auto_ai');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -457,6 +457,16 @@ function registerIpc() {
       return { ok: true, srtText };
     } catch (err) {
       return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('ai:checkPool', async (_evt, { runLiveTest } = {}) => {
+    try {
+      const settings = readAiSettings();
+      const nodes = await checkAiPool(settings, { runLiveTest: Boolean(runLiveTest) });
+      return { ok: true, nodes };
+    } catch (err) {
+      return { ok: false, error: err.message, nodes: [] };
     }
   });
 

@@ -36,6 +36,7 @@
       </div>
 
       <div class="titlebar-controls">
+        <button class="ai-core-pill" id="btnAiCore" title="AI Core Observatory">🛸 AI Core</button>
         <div class="lang-switch" id="langSwitch" title="Switch Language / ប្តូរភាសា">
           <button class="lang-btn active" data-lang="km">ខ្មែរ</button>
           <button class="lang-btn" data-lang="en">EN</button>
@@ -802,6 +803,49 @@
         <div class="modal-footer">
           <button class="btn-modal-cancel" id="btnCancelAiModal" data-i18n="cancelBtn">បោះបង់</button>
           <button class="btn-modal-confirm sheen-btn" id="btnSaveAiModal" data-i18n="saveAiBtn">រក្សាទុក</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Core Observatory Modal -->
+    <div class="modal-backdrop hidden" id="aiCoreModal">
+      <div class="modal-card ai-core-modal-card">
+        <div class="modal-header ai-core-header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="modal-title">🛸 AI Core Observatory</span>
+            <span class="core-status-chip" id="coreSummaryChip">Ready</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <div class="logo-mode-switch" id="coreViewSwitch" style="padding:2px;">
+              <button class="logo-mode-btn active" data-coreview="orbit">🛸 Orbit</button>
+              <button class="logo-mode-btn" data-coreview="cards">📊 Cards</button>
+            </div>
+            <button class="ed-action-btn" id="btnCoreTest" style="padding:5px 10px;">⚡ Send Test</button>
+            <button class="modal-close" id="btnCloseCoreModal">✕</button>
+          </div>
+        </div>
+        <div class="ai-core-body">
+          <div class="core-orbit-stage" id="coreOrbitStage">
+            <svg class="core-orbit-svg" id="coreOrbitSvg" viewBox="0 0 760 400" preserveAspectRatio="xMidYMid meet"></svg>
+            <div class="core-center-orb">
+              <div class="core-ring-spin"></div>
+              <div class="core-ring-inner">
+                <span class="core-orb-title">Routing Core</span>
+                <span class="core-orb-sub" id="coreOrbSub">0 nodes ready</span>
+              </div>
+            </div>
+            <div class="core-nodes-layer" id="coreNodesLayer"></div>
+          </div>
+          <div class="core-cards-stage hidden" id="coreCardsStage"></div>
+        </div>
+        <div class="modal-footer" style="justify-content:space-between;">
+          <div class="core-strategy-row" id="coreStrategyRow">
+            <span class="ed-sub-label" style="margin:0 6px 0 0;">Routing:</span>
+            <button class="preset-btn active" data-strategy="round-robin">Round-Robin</button>
+            <button class="preset-btn" data-strategy="random">Random</button>
+            <button class="preset-btn" data-strategy="failover">Failover</button>
+          </div>
+          <button class="btn-modal-cancel" id="btnCloseCoreModalFoot" data-i18n="cancelBtn">បិទ</button>
         </div>
       </div>
     </div>

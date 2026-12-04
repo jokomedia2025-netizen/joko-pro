@@ -2615,6 +2615,133 @@
     renderSrtTable();
   });
 
+  // ================= AI CORE OBSERVATORY (ORBIT & CARDS) =================
+  const btnAiCore = document.getElementById('btnAiCore');
+  const aiCoreModal = document.getElementById('aiCoreModal');
+  const btnCloseCoreModal = document.getElementById('btnCloseCoreModal');
+  const btnCloseCoreModalFoot = document.getElementById('btnCloseCoreModalFoot');
+  const coreViewBtns = document.querySelectorAll('#coreViewSwitch .logo-mode-btn[data-coreview]');
+  const coreOrbitStage = document.getElementById('coreOrbitStage');
+  const coreOrbitSvg = document.getElementById('coreOrbitSvg');
+  const coreNodesLayer = document.getElementById('coreNodesLayer');
+  const coreCardsStage = document.getElementById('coreCardsStage');
+  const coreOrbSub = document.getElementById('coreOrbSub');
+  const coreSummaryChip = document.getElementById('coreSummaryChip');
+  const btnCoreTest = document.getElementById('btnCoreTest');
+  const coreStrategyBtns = document.querySelectorAll('#coreStrategyRow .preset-btn[data-strategy]');
+
+  let coreNodes = [];
+  let coreViewMode = 'orbit';
+
+  function renderCoreObservatory() {
+    const readyCount = coreNodes.filter((n) => n.ok).length;
+    if (coreOrbSub) coreOrbSub.textContent = `${readyCount} of ${coreNodes.length} ready`;
+    if (coreSummaryChip) coreSummaryChip.textContent = `${readyCount}/${coreNodes.length} Ready`;
+
+    if (coreOrbitStage) coreOrbitStage.classList.toggle('hidden', coreViewMode !== 'orbit');
+    if (coreCardsStage) coreCardsStage.classList.toggle('hidden', coreViewMode !== 'cards');
+
+    if (coreOrbitSvg && coreNodesLayer) {
+      coreOrbitSvg.innerHTML = '';
+      coreNodesLayer.innerHTML = '';
+      const total = Math.max(1, coreNodes.length);
+      const cx = 380;
+      const cy = 200;
+      const rx = 265;
+      const ry = 142;
+
+      coreNodes.forEach((node, idx) => {
+        const angle = (idx / total) * Math.PI * 2 - Math.PI / 2;
+        const nx = cx + Math.cos(angle) * rx;
+        const ny = cy + Math.sin(angle) * ry;
+
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', String(cx));
+        line.setAttribute('y1', String(cy));
+        line.setAttribute('x2', String(nx.toFixed(1)));
+        line.setAttribute('y2', String(ny.toFixed(1)));
+        line.setAttribute('class', `core-orbit-line ${node.ok ? '' : 'err'}`);
+        coreOrbitSvg.appendChild(line);
+
+        const pill = document.createElement('div');
+        pill.className = `core-node-pill ${node.ok ? '' : 'err'}`;
+        pill.style.left = `${((nx / 760) * 100).toFixed(2)}%`;
+        pill.style.top = `${((ny / 400) * 100).toFixed(2)}%`;
+        if (node.error) pill.title = node.error;
+        pill.innerHTML = `
+          <span class="core-dot"></span>
+          <span>${node.label}</span>
+          <span class="core-badge">${node.statusText || (node.ok ? 'Ready' : 'Error')}</span>
+        `;
+        coreNodesLayer.appendChild(pill);
+      });
+    }
+
+    if (coreCardsStage) {
+      coreCardsStage.innerHTML = '';
+      coreNodes.forEach((node) => {
+        const card = document.createElement('div');
+        card.className = `core-card-item ${node.ok ? '' : 'err'}`;
+        card.innerHTML = `
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="core-dot" style="background:${node.ok ? '#10b981' : '#f43f5e'};box-shadow:0 0 8px ${node.ok ? '#10b981' : '#f43f5e'};"></span>
+            <div>
+              <div style="font-weight:700;font-size:12px;color:#f8fafc;">${node.label}</div>
+              <div style="font-size:10px;color:#94a3b8;">${node.kind}${node.error ? ' · ' + node.error : ''}</div>
+            </div>
+          </div>
+          <span class="core-badge" style="background:${node.ok ? 'rgba(16,185,129,0.22)' : 'rgba(244,63,94,0.22)'};color:${node.ok ? '#6ee7b7' : '#fda4af'};">${node.statusText}</span>
+        `;
+        coreCardsStage.appendChild(card);
+      });
+    }
+  }
+
+  async function refreshCorePool(runLiveTest = false) {
+    if (btnCoreTest) btnCoreTest.disabled = true;
+    try {
+      const res = await api.checkAiPool({ runLiveTest });
+      if (res && Array.isArray(res.nodes)) {
+        coreNodes = res.nodes;
+        renderCoreObservatory();
+      }
+      if (runLiveTest) {
+        const okN = coreNodes.filter((n) => n.ok).length;
+        showToast(`AI Core Test: ${okN}/${coreNodes.length} Nodes Ready!`, 'success', 2600);
+      }
+    } finally {
+      if (btnCoreTest) btnCoreTest.disabled = false;
+    }
+  }
+
+  if (btnAiCore && aiCoreModal) {
+    btnAiCore.addEventListener('click', () => {
+      aiCoreModal.classList.remove('hidden');
+      refreshCorePool(false);
+    });
+  }
+  const closeCoreModal = () => aiCoreModal && aiCoreModal.classList.add('hidden');
+  if (btnCloseCoreModal) btnCloseCoreModal.addEventListener('click', closeCoreModal);
+  if (btnCloseCoreModalFoot) btnCloseCoreModalFoot.addEventListener('click', closeCoreModal);
+  if (btnCoreTest) btnCoreTest.addEventListener('click', () => refreshCorePool(true));
+
+  coreViewBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      coreViewMode = btn.dataset.coreview;
+      coreViewBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      renderCoreObservatory();
+    });
+  });
+
+  coreStrategyBtns.forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      coreStrategyBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      appSettings.routingStrategy = btn.dataset.strategy;
+      await api.saveAiSettings(appSettings);
+      showToast(`Routing: ${btn.textContent}`, 'info', 1800);
+    });
+  });
+
   // ================= VERSION & SILENT AUTO-UPDATER =================
   const versionBadge = document.getElementById('versionBadge');
 
