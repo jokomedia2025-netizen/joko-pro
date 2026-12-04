@@ -489,6 +489,13 @@
         <button class="row-play-btn ${playReady ? 'ready' : ''}" data-action="play" title="${playReady ? 'ចាក់វីដេអូ Dubbed' : 'ចាក់វីដេអូ'}">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
         </button>
+        <button class="row-del-btn" data-action="remove" title="ដកវីដេអូនេះចេញពីបញ្ជី">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            <path d="M10 11v6"/><path d="M14 11v6"/>
+          </svg>
+        </button>
         <div class="row-progress-track">
           <div class="row-progress-fill" data-role="bar" style="width:${item.progress || 0}%"></div>
         </div>
@@ -522,6 +529,21 @@
         selectedId = item.id;
         updateSelectedRowVisual();
         loadVideoIntoPlayer(item, playReady ? 'dubbed' : 'original');
+      });
+
+      row.querySelector('[data-action="remove"]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (item.status === 'processing') {
+          showToast('កំពុងដំណើរការបញ្ចូលសម្លេង មិនអាចដកចេញបានទេ!', 'warning');
+          return;
+        }
+        videos = videos.filter((v) => v.id !== item.id);
+        if (selectedId === item.id) {
+          const next = videos[0] || null;
+          selectedId = next ? next.id : null;
+          loadVideoIntoPlayer(next);
+        }
+        renderQueue();
       });
 
       queueList.appendChild(row);
