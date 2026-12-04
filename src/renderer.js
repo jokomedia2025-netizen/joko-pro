@@ -2210,11 +2210,13 @@
     cornerRadius: 16,
     roleOverrides: {},
     customVoices: [],
+    hiddenRoles: [],
   };
 
   function getAllRoleOptions() {
     const ov = appSettings.roleOverrides || {};
-    const base = ROLE_OPTIONS.map((opt) => {
+    const hidden = new Set(Array.isArray(appSettings.hiddenRoles) ? appSettings.hiddenRoles : []);
+    const base = ROLE_OPTIONS.filter((opt) => !hidden.has(opt.value)).map((opt) => {
       const defFull = t(`role_${opt.value}`) || opt.label;
       const parts = defFull.split(' ');
       const defIcon = parts[0] || '';
@@ -2271,7 +2273,7 @@
         <input class="voice-name-in" type="text" value="${role.name}" title="ឈ្មោះតួអង្គ" />
         <button class="srt-icon-btn btn-v-play" title="ស្តាប់សំឡេង">▶</button>
         <button class="srt-icon-btn btn-v-import" title="នាំចូលសំឡេង (.onnx / .mp3 / .wav)">📁</button>
-        ${role.isCustom ? '<button class="srt-icon-btn btn-v-del" title="លុបតួអង្គនេះ">✕</button>' : ''}
+        <button class="srt-icon-btn btn-v-del" title="លុបតួអង្គនេះ">✕</button>
       `;
 
       const iconIn = chip.querySelector('.voice-icon-in');
@@ -2339,7 +2341,14 @@
       const delBtn = chip.querySelector('.btn-v-del');
       if (delBtn) {
         delBtn.addEventListener('click', () => {
-          appSettings.customVoices = (appSettings.customVoices || []).filter((c) => c.value !== role.value);
+          if (role.isCustom) {
+            appSettings.customVoices = (appSettings.customVoices || []).filter((c) => c.value !== role.value);
+          } else {
+            if (!Array.isArray(appSettings.hiddenRoles)) appSettings.hiddenRoles = [];
+            if (!appSettings.hiddenRoles.includes(role.value)) {
+              appSettings.hiddenRoles.push(role.value);
+            }
+          }
           renderSettingsVoiceList();
         });
       }
