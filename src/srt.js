@@ -7,8 +7,27 @@ const LANG_VOICES = {
   en: { male: 'en-US-AndrewNeural', female: 'en-US-JennyNeural' },
 };
 
-function getVoiceForRole(role, ttsLang = 'km') {
-  const profile = ROLE_PROFILES[role] || ROLE_PROFILES.male;
+function buildCustomProfileMap(customVoices = []) {
+  const map = {};
+  (Array.isArray(customVoices) ? customVoices : []).forEach((cv) => {
+    if (!cv || !cv.id) return;
+    const p = Number(cv.pitch) || 0;
+    map[cv.id] = {
+      role: cv.id,
+      gender: cv.gender === 'female' ? 'female' : 'male',
+      voice: cv.gender === 'female' ? VOICE_FEMALE : VOICE_MALE,
+      pitch: `${p >= 0 ? '+' : ''}${p}Hz`,
+      rateOffset: 0,
+      formantFactor: 1.0,
+      lowpassHz: 0,
+    };
+  });
+  return map;
+}
+
+function getVoiceForRole(role, ttsLang = 'km', customVoices = []) {
+  const cmap = buildCustomProfileMap(customVoices);
+  const profile = cmap[role] || ROLE_PROFILES[role] || ROLE_PROFILES.male;
   const pack = LANG_VOICES[ttsLang] || LANG_VOICES.km;
   return profile.gender === 'female' ? pack.female : pack.male;
 }
@@ -206,12 +225,14 @@ function parseSrt(rawInput, options = {}) {
     const dialogueLines = lines.slice(tsLineIdx + 1);
     const joinedRaw = dialogueLines.join(' ');
 
-    const role = detectRole(joinedRaw);
-    const profile = ROLE_PROFILES[role] || ROLE_PROFILES.male;
+    const cmap = buildCustomProfileMap(options.customVoices);
+    const customMatch = joinedRaw.match(/^\s*\(\s*(custom_[a-z0-9]+)\s*\)/i);
+    const role = (customMatch && cmap[customMatch[1]]) ? customMatch[1] : detectRole(joinedRaw);
+    const profile = cmap[role] || ROLE_PROFILES[role] || ROLE_PROFILES.male;
     const gender = profile.gender;
 
     const cleanedLines = dialogueLines
-      .map((line) => stripCitations(line).replace(STRIP_ROLE_RE, ' ').trim())
+      .map((line) => stripCitations(line).replace(/^\s*\(\s*custom_[a-z0-9]+\s*\)\s*/i, '').replace(STRIP_ROLE_RE, ' ').trim())
       .filter(Boolean);
 
     let spokenText = cleanedLines
@@ -240,7 +261,7 @@ function parseSrt(rawInput, options = {}) {
       endMs,
       role: profile.role,
       gender,
-      voice: getVoiceForRole(profile.role, options.ttsLang || 'km'),
+      voice: getVoiceForRole(profile.role, options.ttsLang || 'km', options.customVoices),
       profile,
       text: safeText,
     });
@@ -295,6 +316,7 @@ module.exports = {
   VOICE_FEMALE,
   ROLE_PROFILES,
   ROLE_TO_TAG,
+  buildCustomProfileMap,
   getVoiceForRole,
   parseSrt,
   formatSrtTimestamp,

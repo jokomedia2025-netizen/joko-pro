@@ -438,8 +438,10 @@ function registerIpc() {
 
   ipcMain.handle('dub:synthCue', async (_evt, payload) => {
     try {
+      const { customVoices } = readAiSettings();
       const result = await synthesizeSingleCue({
         ...(payload || {}),
+        customVoices: customVoices || [],
         rootDir: ROOT_DIR,
       });
       return { ok: true, ...result };
@@ -473,6 +475,7 @@ function registerIpc() {
         videoEditor.adsText.path = tempAdsTextPng;
         delete videoEditor.adsText.pngBase64;
       }
+      const { customVoices } = readAiSettings();
       const result = await runDubbingPipeline({
         videoPath,
         videoLabel,
@@ -481,6 +484,7 @@ function registerIpc() {
         bgmVolume: Number(bgmVolume) || 0.28,
         videoEditor: videoEditor || null,
         ttsLang: ttsLang || 'km',
+        customVoices: customVoices || [],
         rootDir: ROOT_DIR,
         onProgress: (percent, stage) => {
           if (!event.sender.isDestroyed()) {

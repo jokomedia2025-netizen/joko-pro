@@ -1812,7 +1812,7 @@
 
   function serializeCuesForDub(cues) {
     return cues
-      .map((c, idx) => `${idx + 1}\n${fmtSrtMs(c.startMs)} --> ${fmtSrtMs(Math.max(c.startMs + 200, c.endMs))}\n${ROLE_TAGS[c.role] || '(ប្រុស)'} ${c.text.trim()}`)
+      .map((c, idx) => `${idx + 1}\n${fmtSrtMs(c.startMs)} --> ${fmtSrtMs(Math.max(c.startMs + 200, c.endMs))}\n${ROLE_TAGS[c.role] || `(${c.role})`} ${c.text.trim()}`)
       .join('\n\n') + '\n';
   }
 
@@ -1966,10 +1966,10 @@
       const tdRole = document.createElement('td');
       const sel = document.createElement('select');
       sel.className = 'srt-role-select';
-      ROLE_OPTIONS.forEach((opt) => {
+      getActiveRoleOptions().forEach((opt) => {
         const o = document.createElement('option');
         o.value = opt.value;
-        o.textContent = t(`role_${opt.value}`) || opt.label;
+        o.textContent = opt.label;
         if (opt.value === cue.role) o.selected = true;
         sel.appendChild(o);
       });
@@ -2160,6 +2160,13 @@
   const aiOpenAiKeysInput = document.getElementById('aiOpenAiKeysInput');
 
   const setVoiceGrid = document.getElementById('setVoiceGrid');
+  const btnToggleAddVoice = document.getElementById('btnToggleAddVoice');
+  const setAddVoiceBox = document.getElementById('setAddVoiceBox');
+  const newVoiceIcon = document.getElementById('newVoiceIcon');
+  const newVoiceName = document.getElementById('newVoiceName');
+  const newVoiceGender = document.getElementById('newVoiceGender');
+  const newVoicePitch = document.getElementById('newVoicePitch');
+  const btnSaveNewVoice = document.getElementById('btnSaveNewVoice');
   const setVoiceRate = document.getElementById('setVoiceRate');
   const setVoicePitch = document.getElementById('setVoicePitch');
   const btnRateMinus = document.getElementById('btnRateMinus');
@@ -2207,6 +2214,9 @@
     clickSound: true,
     theme: 'midnight',
     cornerRadius: 16,
+    customVoices: [],
+    voiceOverrides: {},
+    hiddenVoices: [],
   };
 
   function applyAppThemeAndPrefs(s) {
@@ -2225,28 +2235,144 @@
     if (orb2) orb2.style.background = pal.orb2;
   }
 
+  function getActiveRoleOptions() {
+    const hidden = new Set(appSettings.hiddenVoices || []);
+    const overrides = appSettings.voiceOverrides || {};
+    const defaults = ROLE_OPTIONS.filter((o) => !hidden.has(o.value)).map((o) => {
+      const ov = overrides[o.value];
+      const baseLabel = t(`role_${o.value}`) || o.label;
+      const parts = baseLabel.split(' ');
+      const defIcon = parts[0] || '🎙️';
+      const defName = parts.slice(1).join(' ') || baseLabel;
+      const icon = (ov && ov.icon) || defIcon;
+      const name = (ov && ov.name) || defName;
+      return {
+        value: o.value,
+        icon,
+        name,
+        label: `${icon} ${name}`,
+        gender: (ov && ov.gender) || (['female', 'girl', 'old_woman', 'sub_female'].includes(o.value) ? 'female' : 'male'),
+        pitch: (ov && ov.pitch !== undefined) ? ov.pitch : 0,
+        isCustom: false,
+      };
+    });
+    const customs = (appSettings.customVoices || []).map((cv) => ({
+      value: cv.id,
+      icon: cv.icon || '🎙️',
+      name: cv.name || cv.id,
+      label: `${cv.icon || '🎙️'} ${cv.name || cv.id}`,
+      gender: cv.gender || 'male',
+      pitch: Number(cv.pitch) || 0,
+      isCustom: true,
+    }));
+    return [...defaults, ...customs];
+  }
+
+  let editingVoiceId = null;
   let voiceSamplePlayer = null;
   function renderSettingsVoiceList() {
     if (!setVoiceGrid) return;
     setVoiceGrid.innerHTML = '';
-    ROLE_OPTIONS.forEach((opt) => {
+    getActiveRoleOptions().forEach((opt) => {
       const chip = document.createElement('div');
       chip.className = 'set-voice-chip';
-      chip.innerHTML = `<span>${t(`role_${opt.value}`) || opt.label}</span><button class="srt-icon-btn" title="ស្តាប់សំឡេង">▶</button>`;
-      chip.querySelector('button').addEventListener('click', () => {
+      chip.innerHTML = `
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${opt.label}</span>
+        <div class="set-voice-actions">
+          <button class="srt-icon-btn btn-v-play" title="ស្តាប់សំឡេង">▶</button>
+          <button class="srt-icon-btn btn-v-edit" title="កែ Icon / ឈ្មោះ">✎</button>
+          <button class="srt-icon-btn btn-v-del" title="លុបតួអង្គ">✕</button>
+        </div>
+      `;
+      chip.querySelector('.btn-v-play').addEventListener('click', async () => {
         try {
           if (voiceSamplePlayer) {
             voiceSamplePlayer.pause();
             voiceSamplePlayer = null;
           }
-          voiceSamplePlayer = new Audio(`../models/voices/${opt.value}.mp3`);
-          voiceSamplePlayer.play().catch(() => {});
+          if (!opt.isCustom) {
+            voiceSamplePlayer = new Audio(`../models/voices/${opt.value}.mp3`);
+            voiceSamplePlayer.play().catch(() => {});
+          } else {
+            const lang = (autoAiTargetLang && autoAiTargetLang.value) || 'km';
+            const res = await api.synthCue({
+              text: lang === 'zh' ? '你好，这是新角色声音测试。' : lang === 'en' ? 'Hello, testing custom voice.' : 'សួស្តី! នេះជាសំឡេងតួអង្គថ្មី។',
+              role: opt.value,
+              ttsLang: lang,
+            });
+            if (res && res.ok && res.audioPath) {
+              voiceSamplePlayer = new Audio(api.toMediaUrl(res.audioPath));
+              voiceSamplePlayer.play().catch(() => {});
+            }
+          }
         } catch {}
+      });
+      chip.querySelector('.btn-v-edit').addEventListener('click', () => {
+        editingVoiceId = opt.value;
+        if (newVoiceIcon) newVoiceIcon.value = opt.icon;
+        if (newVoiceName) newVoiceName.value = opt.name;
+        if (newVoiceGender) newVoiceGender.value = opt.gender;
+        if (newVoicePitch) newVoicePitch.value = opt.pitch;
+        if (setAddVoiceBox) setAddVoiceBox.classList.remove('hidden');
+      });
+      chip.querySelector('.btn-v-del').addEventListener('click', () => {
+        if (opt.isCustom) {
+          appSettings.customVoices = (appSettings.customVoices || []).filter((c) => c.id !== opt.value);
+        } else {
+          appSettings.hiddenVoices = Array.from(new Set([...(appSettings.hiddenVoices || []), opt.value]));
+        }
+        renderSettingsVoiceList();
+        renderSrtTable();
       });
       setVoiceGrid.appendChild(chip);
     });
   }
   renderSettingsVoiceList();
+
+  if (btnToggleAddVoice) {
+    btnToggleAddVoice.addEventListener('click', () => {
+      editingVoiceId = null;
+      if (newVoiceIcon) newVoiceIcon.value = '🦸';
+      if (newVoiceName) newVoiceName.value = '';
+      if (newVoiceGender) newVoiceGender.value = 'male';
+      if (newVoicePitch) newVoicePitch.value = '0';
+      if (setAddVoiceBox) setAddVoiceBox.classList.toggle('hidden');
+    });
+  }
+
+  if (btnSaveNewVoice) {
+    btnSaveNewVoice.addEventListener('click', async () => {
+      const icon = (newVoiceIcon && newVoiceIcon.value.trim()) || '🎙️';
+      const name = (newVoiceName && newVoiceName.value.trim()) || '';
+      const gender = (newVoiceGender && newVoiceGender.value) || 'male';
+      const pitch = Number((newVoicePitch && newVoicePitch.value) || 0);
+      if (!name) return;
+
+      if (editingVoiceId) {
+        const customIdx = (appSettings.customVoices || []).findIndex((c) => c.id === editingVoiceId);
+        if (customIdx !== -1) {
+          appSettings.customVoices[customIdx] = { ...appSettings.customVoices[customIdx], icon, name, gender, pitch };
+        } else {
+          appSettings.voiceOverrides = appSettings.voiceOverrides || {};
+          appSettings.voiceOverrides[editingVoiceId] = { icon, name, gender, pitch };
+        }
+      } else {
+        appSettings.customVoices = appSettings.customVoices || [];
+        appSettings.customVoices.push({
+          id: `custom_${Date.now().toString(36)}`,
+          icon,
+          name,
+          gender,
+          pitch,
+        });
+      }
+      editingVoiceId = null;
+      if (setAddVoiceBox) setAddVoiceBox.classList.add('hidden');
+      await api.saveAiSettings(appSettings);
+      renderSettingsVoiceList();
+      renderSrtTable();
+    });
+  }
 
   function syncSettingsUi() {
     aiProviderBtns.forEach((b) => b.classList.toggle('active', b.dataset.provider === appSettings.provider));
@@ -2278,6 +2404,8 @@
       appSettings = { ...appSettings, ...s };
       applyAppThemeAndPrefs(appSettings);
       syncSettingsUi();
+      renderSettingsVoiceList();
+      renderSrtTable();
     }
   }).catch(() => {});
 
