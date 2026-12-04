@@ -2103,6 +2103,23 @@
         showToast('សូមចុច «បម្លែងអក្សរ» ឬ «✨ Auto SRT» ជាមុនសិន!', 'warning', 3500);
         return;
       }
+      // If table currently has CJK (Chinese) without Khmer, auto-translate to Khmer first before dubbing
+      const hasOnlyCjk = srtCues.every((c) => /[\u4E00-\u9FFF]/.test(c.text) && !/[\u1780-\u17FF]/.test(c.text));
+      if (hasOnlyCjk) {
+        showToast('កំពុងបកប្រែអក្សរចិនទៅខ្មែរ និងបែងចែកតួអង្គមុនបំលែងសំឡេង...', 'info', 3000);
+        const tr = await api.autoTranslate({
+          cues: srtCues.map((c) => ({ index: c.index, text: c.text })),
+          targetLang: 'km',
+        });
+        if (tr && tr.ok && Array.isArray(tr.cues)) {
+          tr.cues.forEach((item, i) => {
+            if (srtCues[i]) {
+              srtCues[i].text = item.text;
+              if (item.role) srtCues[i].role = item.role;
+            }
+          });
+        }
+      }
       srtCues.forEach((c) => { c.status = 'busy'; });
       renderSrtTable();
       await handleDubVideo(sel, { source: 'table' });

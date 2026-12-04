@@ -119,13 +119,19 @@ async function callGroqWhisper({ apiKey, mp3Path }) {
   return res;
 }
 
+function extractJsonArray(raw) {
+  const s = stripCodeFences(raw);
+  const m = s.match(/\[[\s\S]*\]/);
+  return JSON.parse(m ? m[0] : s);
+}
+
 let cachedGroqChatModel = '';
-async function pickGroqChatModel(apiKey) {
-  if (cachedGroqChatModel) return cachedGroqChatModel;
+async function getGroqChatCandidates(apiKey) {
   const preferred = [
     'llama-3.3-70b-versatile',
     'llama-3.1-8b-instant',
     'meta-llama/llama-4-scout-17b-16e-instruct',
+    'qwen/qwen3-32b',
     'qwen-qwq-32b',
     'gemma2-9b-it',
     'mixtral-8x7b-32768',
@@ -138,35 +144,45 @@ async function pickGroqChatModel(apiKey) {
     });
     const ids = (Array.isArray(res?.data) ? res.data : [])
       .map((m) => m.id)
-      .filter((id) => id && !/whisper|guard|tts|distil-whisper/i.test(id));
-    const match = preferred.find((p) => ids.includes(p)) || ids[0];
-    if (match) {
-      cachedGroqChatModel = match;
-      return match;
-    }
+      .filter((id) => id && !/whisper|guard|tts|distil-whisper|allam|compound|playai/i.test(id));
+    const ordered = [...preferred.filter((p) => ids.includes(p)), ...ids.filter((id) => !preferred.includes(id))];
+    if (ordered.length) return ordered;
   } catch {}
-  return 'llama-3.1-8b-instant';
+  return ['llama-3.1-8b-instant'];
 }
 
 async function callGroqChat({ apiKey, systemPrompt, userPrompt }) {
-  const model = await pickGroqChatModel(apiKey);
-  const res = await httpsRequestJson('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: {
-      model,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: 0.25,
-    },
-    timeoutMs: 120000,
-  });
-  return res?.choices?.[0]?.message?.content?.trim() || '';
+  const candidates = cachedGroqChatModel ? [cachedGroqChatModel] : await getGroqChatCandidates(apiKey);
+  let lastErr = null;
+  for (const model of candidates) {
+    try {
+      const res = await httpsRequestJson('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: {
+          model,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: 0.25,
+        },
+        timeoutMs: 120000,
+      });
+      const txt = res?.choices?.[0]?.message?.content?.trim();
+      if (txt) {
+        cachedGroqChatModel = model;
+        return txt;
+      }
+    } catch (err) {
+      lastErr = err;
+      if (cachedGroqChatModel === model) cachedGroqChatModel = '';
+    }
+  }
+  throw lastErr || new Error('Groq chat failed');
 }
 
 const ROLE_TO_TAG = {
@@ -198,7 +214,7 @@ async function translateAndClassifyWithLlm({ items, targetLang, apiKey }) {
     const raw = isGroq
       ? await callGroqChat({ apiKey, systemPrompt: sysPrompt, userPrompt: JSON.stringify(payload) })
       : await callGemini({ apiKey, systemPrompt: sysPrompt, userPrompt: JSON.stringify(payload) });
-    const parsed = JSON.parse(stripCodeFences(raw));
+    const parsed = extractJsonArray(raw);
     const map = new Map(parsed.map((item) => [item.idx, item]));
     batch.forEach((c, idx) => {
       const m = map.get(idx);
