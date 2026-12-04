@@ -2545,6 +2545,45 @@ body {
   color: #ffffff;
 }
 
+/* ================= COLORFUL ANIMATED WAVEFORM FOR BUSY BADGE ================= */
+.srt-badge.busy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  min-height: 22px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+}
+
+.srt-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+
+.srt-wave i {
+  display: block;
+  width: 2.5px;
+  height: 12px;
+  border-radius: 999px;
+  animation: srtWaveDance 0.85s ease-in-out infinite;
+}
+
+.srt-wave i:nth-child(1) { background: #fbbf24; animation-delay: 0s; }
+.srt-wave i:nth-child(2) { background: #fb923c; animation-delay: 0.1s; }
+.srt-wave i:nth-child(3) { background: #f472b6; animation-delay: 0.2s; }
+.srt-wave i:nth-child(4) { background: #c084fc; animation-delay: 0.3s; }
+.srt-wave i:nth-child(5) { background: #818cf8; animation-delay: 0.4s; }
+.srt-wave i:nth-child(6) { background: #38bdf8; animation-delay: 0.5s; }
+.srt-wave i:nth-child(7) { background: #2dd4bf; animation-delay: 0.6s; }
+
+@keyframes srtWaveDance {
+  0%, 100% { transform: scaleY(0.32); opacity: 0.75; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
 .upd-repo-input:focus {
   border-color: rgba(129, 140, 248, 0.7);
 }
@@ -3845,6 +3884,45 @@ body {
 .row-del-btn:hover {
   background: rgba(244, 63, 94, 0.35);
   color: #ffffff;
+}
+
+/* ================= COLORFUL ANIMATED WAVEFORM FOR BUSY BADGE ================= */
+.srt-badge.busy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  min-height: 22px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+}
+
+.srt-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+
+.srt-wave i {
+  display: block;
+  width: 2.5px;
+  height: 12px;
+  border-radius: 999px;
+  animation: srtWaveDance 0.85s ease-in-out infinite;
+}
+
+.srt-wave i:nth-child(1) { background: #fbbf24; animation-delay: 0s; }
+.srt-wave i:nth-child(2) { background: #fb923c; animation-delay: 0.1s; }
+.srt-wave i:nth-child(3) { background: #f472b6; animation-delay: 0.2s; }
+.srt-wave i:nth-child(4) { background: #c084fc; animation-delay: 0.3s; }
+.srt-wave i:nth-child(5) { background: #818cf8; animation-delay: 0.4s; }
+.srt-wave i:nth-child(6) { background: #38bdf8; animation-delay: 0.5s; }
+.srt-wave i:nth-child(7) { background: #2dd4bf; animation-delay: 0.6s; }
+
+@keyframes srtWaveDance {
+  0%, 100% { transform: scaleY(0.32); opacity: 0.75; }
+  50% { transform: scaleY(1); opacity: 1; }
 }
 
 .srt-text-input:focus {
@@ -5169,4 +5247,43 @@ body {
 .row-del-btn:hover {
   background: rgba(244, 63, 94, 0.35);
   color: #ffffff;
+}
+
+/* ================= COLORFUL ANIMATED WAVEFORM FOR BUSY BADGE ================= */
+.srt-badge.busy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  min-height: 22px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+}
+
+.srt-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+
+.srt-wave i {
+  display: block;
+  width: 2.5px;
+  height: 12px;
+  border-radius: 999px;
+  animation: srtWaveDance 0.85s ease-in-out infinite;
+}
+
+.srt-wave i:nth-child(1) { background: #fbbf24; animation-delay: 0s; }
+.srt-wave i:nth-child(2) { background: #fb923c; animation-delay: 0.1s; }
+.srt-wave i:nth-child(3) { background: #f472b6; animation-delay: 0.2s; }
+.srt-wave i:nth-child(4) { background: #c084fc; animation-delay: 0.3s; }
+.srt-wave i:nth-child(5) { background: #818cf8; animation-delay: 0.4s; }
+.srt-wave i:nth-child(6) { background: #38bdf8; animation-delay: 0.5s; }
+.srt-wave i:nth-child(7) { background: #2dd4bf; animation-delay: 0.6s; }
+
+@keyframes srtWaveDance {
+  0%, 100% { transform: scaleY(0.32); opacity: 0.75; }
+  50% { transform: scaleY(1); opacity: 1; }
 }

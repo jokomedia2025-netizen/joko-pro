@@ -2017,7 +2017,8 @@
 
       const tdStatus = document.createElement('td');
       const badgeCls = cue.status === 'done' ? 'done' : cue.status === 'busy' ? 'busy' : cue.status === 'err' ? 'err' : '';
-      const badgeText = cue.status === 'done' ? t('statusDone') : cue.status === 'busy' ? '...' : cue.status === 'err' ? t('statusError') : t('statusPending');
+      const waveHtml = '<span class="srt-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>';
+      const badgeText = cue.status === 'done' ? t('statusDone') : cue.status === 'busy' ? waveHtml : cue.status === 'err' ? t('statusError') : t('statusPending');
       const isPlaying = activePlayingCueIdx === idx && !cueAudioPlayer.paused;
       tdStatus.innerHTML = `
         <div class="srt-status-cell">
