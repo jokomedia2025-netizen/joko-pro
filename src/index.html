@@ -687,21 +687,45 @@
 
             <!-- Tab 2: Voice & TTS -->
             <div class="settings-pane" id="setPaneVoice">
-              <div class="ed-slider-grid">
+              <div class="ed-sub-label" data-i18n="setVoicesListLabel">សំឡេងតួអង្គទាំង ៨ (8 Voices)</div>
+              <div class="set-voice-grid" id="setVoiceGrid"></div>
+
+              <div class="ed-slider-grid" style="margin-top:10px;">
                 <div class="ed-slider-item">
-                  <div class="ed-slider-top"><span data-i18n="setVoiceRateLabel">ល្បឿនសំឡេង (Rate)</span><span id="valSetVoiceRate">0%</span></div>
-                  <input type="range" id="setVoiceRate" min="-20" max="30" step="2" value="0" />
+                  <div class="ed-slider-top"><span data-i18n="setVoiceRateLabel">ល្បឿនសំឡេង (Rate)</span><span id="valSetVoiceRate">+0%</span></div>
+                  <div class="set-pm-row">
+                    <button class="srt-nudge-btn" id="btnRateMinus">−</button>
+                    <input type="range" id="setVoiceRate" min="-20" max="30" step="2" value="0" style="flex:1;" />
+                    <button class="srt-nudge-btn" id="btnRatePlus">+</button>
+                  </div>
                 </div>
                 <div class="ed-slider-item">
-                  <div class="ed-slider-top"><span data-i18n="setVoicePitchLabel">សំឡេងទាប/ខ្ពស់ (Pitch)</span><span id="valSetVoicePitch">0Hz</span></div>
-                  <input type="range" id="setVoicePitch" min="-20" max="20" step="2" value="0" />
+                  <div class="ed-slider-top"><span data-i18n="setVoicePitchLabel">សំឡេងទាប/ខ្ពស់ (Pitch)</span><span id="valSetVoicePitch">+0Hz</span></div>
+                  <div class="set-pm-row">
+                    <button class="srt-nudge-btn" id="btnPitchMinus">−</button>
+                    <input type="range" id="setVoicePitch" min="-20" max="20" step="2" value="0" style="flex:1;" />
+                    <button class="srt-nudge-btn" id="btnPitchPlus">+</button>
+                  </div>
                 </div>
               </div>
-              <div class="ed-toggle-row" style="margin-top:12px;">
-                <button class="ed-toggle-chip active" id="btnSetClickSfx">
-                  <span data-i18n="setClickSfxLabel">🔊 សំឡេងចុចប៊ូតុង (Click Sound)</span>
-                  <span class="ed-chip-badge" id="badgeSetClickSfx">ON</span>
-                </button>
+
+              <div class="ed-slider-grid" style="margin-top:10px;align-items:end;">
+                <div class="ed-slider-item">
+                  <div class="ed-sub-label" data-i18n="setAppFontLabel">ពុម្ពអក្សរកម្មវិធី (App Font)</div>
+                  <select id="setAppFont" class="ed-select-input">
+                    <option value="Kantumruy Pro">Kantumruy Pro</option>
+                    <option value="Noto Sans Khmer">Noto Sans Khmer</option>
+                    <option value="Khmer OS Battambang">Khmer OS Battambang</option>
+                    <option value="Khmer OS Siemreap">Khmer OS Siemreap</option>
+                    <option value="Segoe UI">System Default</option>
+                  </select>
+                </div>
+                <div class="ed-slider-item">
+                  <button class="ed-toggle-chip active" id="btnSetClickSfx" style="width:100%;">
+                    <span data-i18n="setClickSfxLabel">🔊 សំឡេងចុចប៊ូតុង</span>
+                    <span class="ed-chip-badge" id="badgeSetClickSfx">ON</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -711,28 +735,39 @@
               <div class="theme-card-grid" id="themeCardGrid">
                 <button class="theme-card active" data-theme="midnight">
                   <span class="theme-dot" style="background:#6366f1;"></span>
-                  <span>Midnight Indigo</span>
+                  <span class="theme-card-info"><b>Midnight Indigo</b><small>ខៀវងងឹត</small></span>
+                  <span class="theme-active-pill">✓ កំពុងប្រើ</span>
                 </button>
                 <button class="theme-card" data-theme="emerald">
                   <span class="theme-dot" style="background:#10b981;"></span>
-                  <span>Emerald Cyber</span>
+                  <span class="theme-card-info"><b>Emerald Cyber</b><small>បៃតងមរកត</small></span>
+                  <span class="theme-active-pill">✓ កំពុងប្រើ</span>
                 </button>
                 <button class="theme-card" data-theme="crimson">
                   <span class="theme-dot" style="background:#f43f5e;"></span>
-                  <span>Crimson Velvet</span>
+                  <span class="theme-card-info"><b>Crimson Velvet</b><small>ក្រហមឆើត</small></span>
+                  <span class="theme-active-pill">✓ កំពុងប្រើ</span>
                 </button>
                 <button class="theme-card" data-theme="amber">
                   <span class="theme-dot" style="background:#f59e0b;"></span>
-                  <span>Amber Gold</span>
+                  <span class="theme-card-info"><b>Amber Gold</b><small>មាសប្រណីត</small></span>
+                  <span class="theme-active-pill">✓ កំពុងប្រើ</span>
                 </button>
                 <button class="theme-card" data-theme="ocean">
                   <span class="theme-dot" style="background:#06b6d4;"></span>
-                  <span>Ocean Cyan</span>
+                  <span class="theme-card-info"><b>Ocean Cyan</b><small>ខៀវសមុទ្រ</small></span>
+                  <span class="theme-active-pill">✓ កំពុងប្រើ</span>
                 </button>
               </div>
               <div class="ed-slider-item" style="margin-top:12px;">
-                <div class="ed-slider-top"><span data-i18n="setRadiusLabel">កម្រិតកោងជ្រុង (Corner Radius)</span><span id="valSetRadius">14px</span></div>
-                <input type="range" id="setCornerRadius" min="0" max="24" step="2" value="14" />
+                <div class="ed-slider-top"><span data-i18n="setRadiusLabel">កម្រិតកោងជ្រុង (Corner Radius)</span><span id="valSetRadius">16px</span></div>
+                <input type="range" id="setCornerRadius" min="0" max="24" step="2" value="16" />
+                <div class="preset-row" id="setRadiusPresetRow" style="margin-top:6px;">
+                  <button class="preset-btn" data-radius="0">0px (ស្មើ)</button>
+                  <button class="preset-btn" data-radius="8">8px (តិច)</button>
+                  <button class="preset-btn active" data-radius="16">16px (ដើម)</button>
+                  <button class="preset-btn" data-radius="24">24px (កោង)</button>
+                </div>
               </div>
             </div>
           </div>

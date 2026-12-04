@@ -2159,15 +2159,22 @@
   const aiModelNameInput = document.getElementById('aiModelNameInput');
   const aiOpenAiKeysInput = document.getElementById('aiOpenAiKeysInput');
 
+  const setVoiceGrid = document.getElementById('setVoiceGrid');
   const setVoiceRate = document.getElementById('setVoiceRate');
   const setVoicePitch = document.getElementById('setVoicePitch');
+  const btnRateMinus = document.getElementById('btnRateMinus');
+  const btnRatePlus = document.getElementById('btnRatePlus');
+  const btnPitchMinus = document.getElementById('btnPitchMinus');
+  const btnPitchPlus = document.getElementById('btnPitchPlus');
   const valSetVoiceRate = document.getElementById('valSetVoiceRate');
   const valSetVoicePitch = document.getElementById('valSetVoicePitch');
+  const setAppFont = document.getElementById('setAppFont');
   const btnSetClickSfx = document.getElementById('btnSetClickSfx');
   const badgeSetClickSfx = document.getElementById('badgeSetClickSfx');
 
   const themeCards = document.querySelectorAll('#themeCardGrid .theme-card[data-theme]');
   const setCornerRadius = document.getElementById('setCornerRadius');
+  const setRadiusPresetBtns = document.querySelectorAll('#setRadiusPresetRow .preset-btn[data-radius]');
   const valSetRadius = document.getElementById('valSetRadius');
 
   const OA_PRESETS = {
@@ -2196,22 +2203,50 @@
     openAiKeys: '',
     voiceRateOffset: 0,
     voicePitchOffset: 0,
+    appFont: 'Kantumruy Pro',
     clickSound: true,
     theme: 'midnight',
-    cornerRadius: 14,
+    cornerRadius: 16,
   };
 
   function applyAppThemeAndPrefs(s) {
     clickSoundEnabled = s.clickSound !== false;
-    const rad = Math.max(0, Math.min(24, Number(s.cornerRadius ?? 14)));
+    const rad = Math.max(0, Math.min(24, Number(s.cornerRadius ?? 16)));
+    document.documentElement.setAttribute('data-theme', s.theme || 'midnight');
     document.documentElement.style.setProperty('--radius-md', `${rad}px`);
     document.documentElement.style.setProperty('--radius-lg', `${Math.min(28, rad + 4)}px`);
+    if (s.appFont) {
+      document.documentElement.style.setProperty('--font-khmer', `"${s.appFont}", "Kantumruy Pro", "Noto Sans Khmer", sans-serif`);
+    }
     const pal = THEME_PALETTES[s.theme] || THEME_PALETTES.midnight;
     const orb1 = document.querySelector('.orb-1');
     const orb2 = document.querySelector('.orb-2');
     if (orb1) orb1.style.background = pal.orb1;
     if (orb2) orb2.style.background = pal.orb2;
   }
+
+  let voiceSamplePlayer = null;
+  function renderSettingsVoiceList() {
+    if (!setVoiceGrid) return;
+    setVoiceGrid.innerHTML = '';
+    ROLE_OPTIONS.forEach((opt) => {
+      const chip = document.createElement('div');
+      chip.className = 'set-voice-chip';
+      chip.innerHTML = `<span>${t(`role_${opt.value}`) || opt.label}</span><button class="srt-icon-btn" title="ស្តាប់សំឡេង">▶</button>`;
+      chip.querySelector('button').addEventListener('click', () => {
+        try {
+          if (voiceSamplePlayer) {
+            voiceSamplePlayer.pause();
+            voiceSamplePlayer = null;
+          }
+          voiceSamplePlayer = new Audio(`../models/voices/${opt.value}.mp3`);
+          voiceSamplePlayer.play().catch(() => {});
+        } catch {}
+      });
+      setVoiceGrid.appendChild(chip);
+    });
+  }
+  renderSettingsVoiceList();
 
   function syncSettingsUi() {
     aiProviderBtns.forEach((b) => b.classList.toggle('active', b.dataset.provider === appSettings.provider));
@@ -2228,11 +2263,14 @@
     if (setVoicePitch) setVoicePitch.value = appSettings.voicePitchOffset || 0;
     if (valSetVoiceRate) valSetVoiceRate.textContent = `${appSettings.voiceRateOffset >= 0 ? '+' : ''}${appSettings.voiceRateOffset || 0}%`;
     if (valSetVoicePitch) valSetVoicePitch.textContent = `${appSettings.voicePitchOffset >= 0 ? '+' : ''}${appSettings.voicePitchOffset || 0}Hz`;
+    if (setAppFont && appSettings.appFont) setAppFont.value = appSettings.appFont;
     if (btnSetClickSfx && badgeSetClickSfx) setToggleVisual(btnSetClickSfx, badgeSetClickSfx, appSettings.clickSound !== false);
 
     themeCards.forEach((c) => c.classList.toggle('active', c.dataset.theme === appSettings.theme));
-    if (setCornerRadius) setCornerRadius.value = appSettings.cornerRadius ?? 14;
-    if (valSetRadius) valSetRadius.textContent = `${appSettings.cornerRadius ?? 14}px`;
+    const curRad = Number(appSettings.cornerRadius ?? 16);
+    if (setCornerRadius) setCornerRadius.value = curRad;
+    if (valSetRadius) valSetRadius.textContent = `${curRad}px`;
+    setRadiusPresetBtns.forEach((b) => b.classList.toggle('active', Number(b.dataset.radius) === curRad));
   }
 
   api.getAiSettings().then((s) => {
@@ -2281,9 +2319,40 @@
       syncSettingsUi();
     });
   }
+  if (btnRateMinus) {
+    btnRateMinus.addEventListener('click', () => {
+      appSettings.voiceRateOffset = Math.max(-20, (appSettings.voiceRateOffset || 0) - 2);
+      syncSettingsUi();
+    });
+  }
+  if (btnRatePlus) {
+    btnRatePlus.addEventListener('click', () => {
+      appSettings.voiceRateOffset = Math.min(30, (appSettings.voiceRateOffset || 0) + 2);
+      syncSettingsUi();
+    });
+  }
   if (setVoicePitch) {
     setVoicePitch.addEventListener('input', () => {
       appSettings.voicePitchOffset = Number(setVoicePitch.value);
+      syncSettingsUi();
+    });
+  }
+  if (btnPitchMinus) {
+    btnPitchMinus.addEventListener('click', () => {
+      appSettings.voicePitchOffset = Math.max(-20, (appSettings.voicePitchOffset || 0) - 2);
+      syncSettingsUi();
+    });
+  }
+  if (btnPitchPlus) {
+    btnPitchPlus.addEventListener('click', () => {
+      appSettings.voicePitchOffset = Math.min(20, (appSettings.voicePitchOffset || 0) + 2);
+      syncSettingsUi();
+    });
+  }
+  if (setAppFont) {
+    setAppFont.addEventListener('change', () => {
+      appSettings.appFont = setAppFont.value;
+      applyAppThemeAndPrefs(appSettings);
       syncSettingsUi();
     });
   }
@@ -2308,6 +2377,13 @@
       syncSettingsUi();
     });
   }
+  setRadiusPresetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appSettings.cornerRadius = Number(btn.dataset.radius);
+      applyAppThemeAndPrefs(appSettings);
+      syncSettingsUi();
+    });
+  });
 
   async function openAiSettingsModal() {
     try {
