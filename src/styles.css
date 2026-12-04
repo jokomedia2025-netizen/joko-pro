@@ -2226,6 +2226,60 @@ body {
   --theme-soft: rgba(168, 85, 247, 0.22);
 }
 
+:root[data-theme="quantum"] {
+  --theme-c1: #22d3ee;
+  --theme-c2: #ec4899;
+  --theme-glow: rgba(236, 72, 153, 0.36);
+  --theme-soft: rgba(34, 211, 238, 0.18);
+}
+
+:root[data-theme="holo"] {
+  --theme-c1: #00f0ff;
+  --theme-c2: #6366f1;
+  --theme-glow: rgba(0, 240, 255, 0.36);
+  --theme-soft: rgba(0, 240, 255, 0.16);
+}
+
+:root[data-theme="quantum"] .app-shell::before,
+:root[data-theme="holo"] .app-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.22;
+  filter: saturate(1.25) contrast(1.06);
+  pointer-events: none;
+  z-index: 0;
+}
+
+:root[data-theme="quantum"] .app-shell::before {
+  background-image: url('./assets/quantum_bg.jpg');
+}
+
+:root[data-theme="holo"] .app-shell::before {
+  background-image: url('./assets/holo_core.jpg');
+}
+
+:root[data-theme="quantum"] .queue-panel,
+:root[data-theme="quantum"] .editor-panel,
+:root[data-theme="quantum"] .srt-panel,
+:root[data-theme="quantum"] .player-panel,
+:root[data-theme="holo"] .queue-panel,
+:root[data-theme="holo"] .editor-panel,
+:root[data-theme="holo"] .srt-panel,
+:root[data-theme="holo"] .player-panel {
+  background: rgba(8, 13, 28, 0.72) !important;
+  backdrop-filter: blur(14px);
+  border-color: rgba(34, 211, 238, 0.25) !important;
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.08);
+}
+
+:root[data-theme="quantum"] .core-orbit-stage,
+:root[data-theme="holo"] .core-orbit-stage {
+  background: linear-gradient(rgba(4, 9, 24, 0.72), rgba(4, 9, 24, 0.82)), url('./assets/holo_core.jpg') center/cover no-repeat;
+}
+
 :root[data-theme] .btn-add-primary,
 :root[data-theme] .btn-modal-confirm,
 :root[data-theme] .srt-btn-emerald,
@@ -3565,6 +3619,60 @@ body {
   --theme-c2: #ec4899;
   --theme-glow: rgba(168, 85, 247, 0.32);
   --theme-soft: rgba(168, 85, 247, 0.22);
+}
+
+:root[data-theme="quantum"] {
+  --theme-c1: #22d3ee;
+  --theme-c2: #ec4899;
+  --theme-glow: rgba(236, 72, 153, 0.36);
+  --theme-soft: rgba(34, 211, 238, 0.18);
+}
+
+:root[data-theme="holo"] {
+  --theme-c1: #00f0ff;
+  --theme-c2: #6366f1;
+  --theme-glow: rgba(0, 240, 255, 0.36);
+  --theme-soft: rgba(0, 240, 255, 0.16);
+}
+
+:root[data-theme="quantum"] .app-shell::before,
+:root[data-theme="holo"] .app-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.22;
+  filter: saturate(1.25) contrast(1.06);
+  pointer-events: none;
+  z-index: 0;
+}
+
+:root[data-theme="quantum"] .app-shell::before {
+  background-image: url('./assets/quantum_bg.jpg');
+}
+
+:root[data-theme="holo"] .app-shell::before {
+  background-image: url('./assets/holo_core.jpg');
+}
+
+:root[data-theme="quantum"] .queue-panel,
+:root[data-theme="quantum"] .editor-panel,
+:root[data-theme="quantum"] .srt-panel,
+:root[data-theme="quantum"] .player-panel,
+:root[data-theme="holo"] .queue-panel,
+:root[data-theme="holo"] .editor-panel,
+:root[data-theme="holo"] .srt-panel,
+:root[data-theme="holo"] .player-panel {
+  background: rgba(8, 13, 28, 0.72) !important;
+  backdrop-filter: blur(14px);
+  border-color: rgba(34, 211, 238, 0.25) !important;
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.08);
+}
+
+:root[data-theme="quantum"] .core-orbit-stage,
+:root[data-theme="holo"] .core-orbit-stage {
+  background: linear-gradient(rgba(4, 9, 24, 0.72), rgba(4, 9, 24, 0.82)), url('./assets/holo_core.jpg') center/cover no-repeat;
 }
 
 :root[data-theme] .btn-add-primary,
@@ -4928,6 +5036,60 @@ body {
   --theme-c2: #ec4899;
   --theme-glow: rgba(168, 85, 247, 0.32);
   --theme-soft: rgba(168, 85, 247, 0.22);
+}
+
+:root[data-theme="quantum"] {
+  --theme-c1: #22d3ee;
+  --theme-c2: #ec4899;
+  --theme-glow: rgba(236, 72, 153, 0.36);
+  --theme-soft: rgba(34, 211, 238, 0.18);
+}
+
+:root[data-theme="holo"] {
+  --theme-c1: #00f0ff;
+  --theme-c2: #6366f1;
+  --theme-glow: rgba(0, 240, 255, 0.36);
+  --theme-soft: rgba(0, 240, 255, 0.16);
+}
+
+:root[data-theme="quantum"] .app-shell::before,
+:root[data-theme="holo"] .app-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.22;
+  filter: saturate(1.25) contrast(1.06);
+  pointer-events: none;
+  z-index: 0;
+}
+
+:root[data-theme="quantum"] .app-shell::before {
+  background-image: url('./assets/quantum_bg.jpg');
+}
+
+:root[data-theme="holo"] .app-shell::before {
+  background-image: url('./assets/holo_core.jpg');
+}
+
+:root[data-theme="quantum"] .queue-panel,
+:root[data-theme="quantum"] .editor-panel,
+:root[data-theme="quantum"] .srt-panel,
+:root[data-theme="quantum"] .player-panel,
+:root[data-theme="holo"] .queue-panel,
+:root[data-theme="holo"] .editor-panel,
+:root[data-theme="holo"] .srt-panel,
+:root[data-theme="holo"] .player-panel {
+  background: rgba(8, 13, 28, 0.72) !important;
+  backdrop-filter: blur(14px);
+  border-color: rgba(34, 211, 238, 0.25) !important;
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.08);
+}
+
+:root[data-theme="quantum"] .core-orbit-stage,
+:root[data-theme="holo"] .core-orbit-stage {
+  background: linear-gradient(rgba(4, 9, 24, 0.72), rgba(4, 9, 24, 0.82)), url('./assets/holo_core.jpg') center/cover no-repeat;
 }
 
 :root[data-theme] .btn-add-primary,

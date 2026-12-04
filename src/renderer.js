@@ -2216,6 +2216,8 @@
     amber: { accent: '#f59e0b', orb1: 'rgba(245, 158, 11, 0.24)', orb2: 'rgba(234, 88, 12, 0.2)' },
     ocean: { accent: '#06b6d4', orb1: 'rgba(6, 182, 212, 0.26)', orb2: 'rgba(59, 130, 246, 0.22)' },
     violet: { accent: '#a855f7', orb1: 'rgba(168, 85, 247, 0.26)', orb2: 'rgba(236, 72, 153, 0.22)' },
+    quantum: { accent: '#22d3ee', orb1: 'rgba(34, 211, 238, 0.25)', orb2: 'rgba(236, 72, 153, 0.25)' },
+    holo: { accent: '#00f0ff', orb1: 'rgba(0, 240, 255, 0.25)', orb2: 'rgba(99, 102, 241, 0.25)' },
   };
 
   let appSettings = {
