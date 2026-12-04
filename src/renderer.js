@@ -564,7 +564,7 @@
     updateRowProgressDom(id, percent);
   });
 
-  async function handleDubVideo(item, { source = 'clipboard' } = {}) {
+  async function handleDubVideo(item, { source = 'clipboard', ttsLang = 'km' } = {}) {
     if (item.status === 'processing') return;
 
     let srtTextForDub = '';
@@ -596,6 +596,7 @@
         keepBgm: toggleKeepBgm.checked,
         bgmVolume: Number(bgmVolSlider.value) / 100,
         srtText: srtTextForDub,
+        ttsLang,
         videoEditor: getVideoEditorPayload(),
       });
 
@@ -1880,6 +1881,7 @@
         role: cue.role,
         startMs: cue.startMs,
         endMs: cue.endMs,
+        ttsLang: (autoAiTargetLang && autoAiTargetLang.value) || 'km',
       });
       if (!res.ok) {
         cue.status = 'err';
@@ -2103,8 +2105,9 @@
         showToast('សូមចុច «បម្លែងអក្សរ» ឬ «✨ Auto SRT» ជាមុនសិន!', 'warning', 3500);
         return;
       }
-      // If table currently has CJK (Chinese) without Khmer, auto-translate to Khmer first before dubbing
-      const hasOnlyCjk = srtCues.every((c) => /[\u4E00-\u9FFF]/.test(c.text) && !/[\u1780-\u17FF]/.test(c.text));
+      const lang = (autoAiTargetLang && autoAiTargetLang.value) || 'km';
+      // If Khmer is selected but table only has Chinese, auto-translate to Khmer first
+      const hasOnlyCjk = lang === 'km' && srtCues.every((c) => /[\u4E00-\u9FFF]/.test(c.text) && !/[\u1780-\u17FF]/.test(c.text));
       if (hasOnlyCjk) {
         showToast('កំពុងបកប្រែអក្សរចិនទៅខ្មែរ និងបែងចែកតួអង្គមុនបំលែងសំឡេង...', 'info', 3000);
         const tr = await api.autoTranslate({
@@ -2122,7 +2125,7 @@
       }
       srtCues.forEach((c) => { c.status = 'busy'; });
       renderSrtTable();
-      await handleDubVideo(sel, { source: 'table' });
+      await handleDubVideo(sel, { source: 'table', ttsLang: lang });
       srtCues.forEach((c) => { c.status = sel.status === 'done' ? 'done' : 'err'; });
       renderSrtTable();
     });

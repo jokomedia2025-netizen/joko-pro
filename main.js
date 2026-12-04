@@ -416,7 +416,7 @@ function registerIpc() {
     }
   });
 
-  ipcMain.handle('dub:start', async (event, { id, videoPath, videoLabel, keepBgm, bgmVolume, srtText: customSrtText, videoEditor }) => {
+  ipcMain.handle('dub:start', async (event, { id, videoPath, videoLabel, keepBgm, bgmVolume, srtText: customSrtText, videoEditor, ttsLang }) => {
     const srtText = (customSrtText && String(customSrtText).trim()) ? String(customSrtText) : clipboard.readText();
     if (!srtText || !srtText.trim()) {
       return { ok: false, code: 'EMPTY_CLIPBOARD' };
@@ -448,6 +448,7 @@ function registerIpc() {
         keepBgm: Boolean(keepBgm),
         bgmVolume: Number(bgmVolume) || 0.28,
         videoEditor: videoEditor || null,
+        ttsLang: ttsLang || 'km',
         rootDir: ROOT_DIR,
         onProgress: (percent, stage) => {
           if (!event.sender.isDestroyed()) {

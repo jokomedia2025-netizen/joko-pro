@@ -1,6 +1,18 @@
 const VOICE_MALE = 'km-KH-PisethNeural';
 const VOICE_FEMALE = 'km-KH-SreymomNeural';
 
+const LANG_VOICES = {
+  km: { male: VOICE_MALE, female: VOICE_FEMALE },
+  zh: { male: 'zh-CN-YunxiNeural', female: 'zh-CN-XiaoxiaoNeural' },
+  en: { male: 'en-US-AndrewNeural', female: 'en-US-JennyNeural' },
+};
+
+function getVoiceForRole(role, ttsLang = 'km') {
+  const profile = ROLE_PROFILES[role] || ROLE_PROFILES.male;
+  const pack = LANG_VOICES[ttsLang] || LANG_VOICES.km;
+  return profile.gender === 'female' ? pack.female : pack.male;
+}
+
 const ROLE_PROFILES = {
   male: {
     role: 'male',
@@ -228,7 +240,7 @@ function parseSrt(rawInput, options = {}) {
       endMs,
       role: profile.role,
       gender,
-      voice: profile.voice,
+      voice: getVoiceForRole(profile.role, options.ttsLang || 'km'),
       profile,
       text: safeText,
     });
@@ -283,6 +295,7 @@ module.exports = {
   VOICE_FEMALE,
   ROLE_PROFILES,
   ROLE_TO_TAG,
+  getVoiceForRole,
   parseSrt,
   formatSrtTimestamp,
   serializeSrt,

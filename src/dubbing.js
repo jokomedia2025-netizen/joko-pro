@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const { spawn, execFileSync } = require('child_process');
-const { parseSrt, ROLE_PROFILES, serializeSrt } = require('./srt');
+const { parseSrt, ROLE_PROFILES, getVoiceForRole, serializeSrt } = require('./srt');
 const { sanitizeFilename } = require('./clipboard');
 const { resolvePython } = require('./python');
 const {
@@ -216,6 +216,7 @@ async function runDubbingPipeline({
   keepBgm,
   bgmVolume,
   videoEditor = null,
+  ttsLang = 'km',
   rootDir,
   onProgress,
 }) {
@@ -230,7 +231,7 @@ async function runDubbingPipeline({
     throw new Error('Video file does not exist.');
   }
 
-  const cues = parseSrt(srtText);
+  const cues = parseSrt(srtText, { keepCjk: ttsLang === 'zh', ttsLang });
   if (cues.length === 0) {
     throw new Error('INVALID_SRT');
   }
@@ -495,7 +496,7 @@ async function runDubbingPipeline({
   }
 }
 
-async function synthesizeSingleCue({ text, role = 'male', startMs = 0, endMs = 2000, rootDir }) {
+async function synthesizeSingleCue({ text, role = 'male', startMs = 0, endMs = 2000, ttsLang = 'km', rootDir }) {
   const cleanText = String(text || '').trim();
   if (!cleanText) {
     throw new Error('EMPTY_CUE_TEXT');
@@ -523,7 +524,7 @@ async function synthesizeSingleCue({ text, role = 'male', startMs = 0, endMs = 2
   const worker = getSharedTtsWorker(ttsScript, rootDir);
   const res = await worker.synthesize({
     text: cleanText,
-    voice: profile.voice,
+    voice: getVoiceForRole(profile.role, ttsLang),
     rate: formatRate(ratePct),
     pitch,
     out: mp3Path,
