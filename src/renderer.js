@@ -564,19 +564,24 @@
     updateRowProgressDom(id, percent);
   });
 
-  async function handleDubVideo(item, { preferClipboard = true } = {}) {
-    if (!item || item.status === 'processing') return;
+  async function handleDubVideo(item, { source = 'clipboard' } = {}) {
+    if (item.status === 'processing') return;
 
-    if (preferClipboard) {
-      const clip = await api.readClipboardText();
-      if (clip && clip.trim()) {
-        await loadSrtIntoTable(clip);
+    let srtTextForDub = '';
+    if (source === 'table') {
+      if (!srtCues.length) {
+        showToast('សូមបញ្ចូល ឬបង្កើត SRT ក្នុងតារាងជាមុនសិន!', 'warning', 3200);
+        return;
       }
-    } else if (!srtCues.length) {
+      srtTextForDub = serializeCuesForDub(srtCues);
+    } else {
+      // Original top button behavior: always read from Windows Clipboard
       const clip = await api.readClipboardText();
-      if (clip && clip.trim()) {
-        await loadSrtIntoTable(clip);
+      if (!clip || !clip.trim()) {
+        showToast('សូម Copy អត្ថបទ .srt ពី Gemini / ChatGPT ជាមុនសិន រួចចុច «បញ្ចូល»!', 'warning', 4200);
+        return;
       }
+      srtTextForDub = clip;
     }
 
     item.status = 'processing';
@@ -590,7 +595,7 @@
         videoLabel: item.label,
         keepBgm: toggleKeepBgm.checked,
         bgmVolume: Number(bgmVolSlider.value) / 100,
-        srtText: srtCues.length ? serializeCuesForDub(srtCues) : '',
+        srtText: srtTextForDub,
         videoEditor: getVideoEditorPayload(),
       });
 
@@ -2095,16 +2100,12 @@
         return;
       }
       if (!srtCues.length) {
-        const clip = await api.readClipboardText();
-        const ok = await loadSrtIntoTable(clip);
-        if (!ok) {
-          showToast('សូមចុច «បម្លែងអក្សរ» ឬ Copy SRT ជាមុនសិន!', 'warning', 3500);
-          return;
-        }
+        showToast('សូមចុច «បម្លែងអក្សរ» ឬ «✨ Auto SRT» ជាមុនសិន!', 'warning', 3500);
+        return;
       }
       srtCues.forEach((c) => { c.status = 'busy'; });
       renderSrtTable();
-      await handleDubVideo(sel, { preferClipboard: false });
+      await handleDubVideo(sel, { source: 'table' });
       srtCues.forEach((c) => { c.status = sel.status === 'done' ? 'done' : 'err'; });
       renderSrtTable();
     });
