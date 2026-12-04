@@ -817,6 +817,7 @@
   const previewBlurBox = document.getElementById('previewBlurBox');
   const previewBlurLayer = document.getElementById('previewBlurLayer');
   const previewLogoImg = document.getElementById('previewLogoImg');
+  const previewLogoText = document.getElementById('previewLogoText');
   const previewAdsImg = document.getElementById('previewAdsImg');
   const previewAdsVideo = document.getElementById('previewAdsVideo');
   const previewAdsText = document.getElementById('previewAdsText');
@@ -893,6 +894,10 @@
 
   const btnEdLogoEnable = document.getElementById('btnEdLogoEnable');
   const badgeEdLogo = document.getElementById('badgeEdLogo');
+  const logoModeBtns = document.querySelectorAll('.logo-mode-btn[data-logomode]');
+  const logoTextControls = document.getElementById('logoTextControls');
+  const logoImageControls = document.getElementById('logoImageControls');
+  const edLogoTextInput = document.getElementById('edLogoTextInput');
   const btnSelectLogo = document.getElementById('btnSelectLogo');
   const edLogoFileName = document.getElementById('edLogoFileName');
   const logoPosBtns = document.querySelectorAll('.preset-btn[data-logopos]');
@@ -927,7 +932,7 @@
     cropEdges: false,
     blur: { enabled: false, x: 10, y: 76, w: 80, h: 14, strength: 18 },
     blurBoxes: [{ x: 10, y: 76, w: 80, h: 14, strength: 18 }],
-    logo: { enabled: false, path: '', position: 'top-right', xPct: null, yPct: null, size: 18, opacity: 85 },
+    logo: { enabled: false, mode: 'image', text: '', path: '', position: 'top-right', xPct: null, yPct: null, size: 18, opacity: 85 },
     ads: { enabled: false, path: '', isVideo: false, position: 'bottom-center', xPct: null, yPct: 82, size: 45, opacity: 95, speed: 3 },
     adsText: { enabled: false, text: '', position: 'bottom-center', xPct: null, yPct: 76, fontSize: 18, color: '#fde047', bgBox: true, bgColor: '#0f172a', speed: 3 },
     subtitle: { enabled: false, preset: '', fontName: 'Kantumruy Pro', animation: 'none', fontSize: 18, bottomPct: 10, color: '#ffffff', outlineColor: '#000000', bgBox: true },
@@ -1000,6 +1005,14 @@
     const payload = JSON.parse(JSON.stringify(videoEditor));
     if (Array.isArray(payload.blurBoxes) && payload.blurBoxes.length > 0) {
       payload.blur = { ...payload.blur, ...payload.blurBoxes[0] };
+    }
+    if (payload.logo && payload.logo.enabled && payload.logo.mode === 'text' && String(payload.logo.text || '').trim()) {
+      payload.logo.pngBase64 = renderAdsTextPngBase64({
+        text: payload.logo.text,
+        fontSize: Math.max(14, Math.round((Number(payload.logo.size) || 18) * 1.15)),
+        color: '#ffffff',
+        bgBox: false,
+      });
     }
     if (payload.adsText && payload.adsText.enabled && String(payload.adsText.text || '').trim()) {
       payload.adsText.pngBase64 = renderAdsTextPngBase64(payload.adsText);
@@ -1094,6 +1107,12 @@
     }
 
     setToggleVisual(btnEdLogoEnable, badgeEdLogo, videoEditor.logo.enabled);
+    logoModeBtns.forEach((b) => b.classList.toggle('active', b.dataset.logomode === videoEditor.logo.mode));
+    if (logoTextControls) logoTextControls.classList.toggle('hidden', videoEditor.logo.mode !== 'text');
+    if (logoImageControls) logoImageControls.classList.toggle('hidden', videoEditor.logo.mode === 'text');
+    if (edLogoTextInput && edLogoTextInput.value !== videoEditor.logo.text) {
+      edLogoTextInput.value = videoEditor.logo.text;
+    }
     edLogoSize.value = videoEditor.logo.size;
     edLogoOpacity.value = videoEditor.logo.opacity;
     valLogoSize.textContent = `${videoEditor.logo.size}%`;
@@ -1145,6 +1164,7 @@
           const bx = boxes[i];
           const div = document.createElement('div');
           div.className = 'preview-blur-box-extra';
+          div.dataset.bluridx = String(i);
           div.style.left = `${bx.x}%`;
           div.style.top = `${bx.y}%`;
           div.style.width = `${bx.w}%`;
@@ -1152,6 +1172,11 @@
           const px = Math.max(4, Math.round(bx.strength * 0.7));
           div.style.backdropFilter = `blur(${px}px)`;
           div.style.webkitBackdropFilter = `blur(${px}px)`;
+          const handle = document.createElement('div');
+          handle.className = 'blur-resize-handle';
+          handle.dataset.bluridx = String(i);
+          div.appendChild(handle);
+          attachBlurBoxInteraction(div, i);
           previewBlurLayer.appendChild(div);
         }
       }
@@ -1246,24 +1271,37 @@
       }
     }
 
-    // Live Logo overlay
-    if (videoEditor.logo.enabled && videoEditor.logo.path) {
+    // Live Logo overlay (Image or Channel Text)
+    const applyLogoPlacement = (el) => {
+      el.style.opacity = String(videoEditor.logo.opacity / 100);
+      if (videoEditor.logo.position === 'custom' && videoEditor.logo.xPct !== null && videoEditor.logo.yPct !== null) {
+        el.style.left = `${videoEditor.logo.xPct}%`;
+        el.style.top = `${videoEditor.logo.yPct}%`;
+        el.style.right = 'auto';
+        el.style.bottom = 'auto';
+      } else {
+        el.style.top = videoEditor.logo.position.startsWith('top') ? '10px' : 'auto';
+        el.style.bottom = videoEditor.logo.position.startsWith('bottom') ? '10px' : 'auto';
+        el.style.left = videoEditor.logo.position.endsWith('left') ? '10px' : 'auto';
+        el.style.right = videoEditor.logo.position.endsWith('right') ? '10px' : 'auto';
+      }
+    };
+    if (videoEditor.logo.enabled && videoEditor.logo.mode === 'text' && String(videoEditor.logo.text || '').trim()) {
+      previewLogoImg.classList.add('hidden');
+      if (previewLogoText) {
+        previewLogoText.classList.remove('hidden');
+        previewLogoText.textContent = videoEditor.logo.text.trim();
+        previewLogoText.style.fontSize = `${Math.max(11, Math.round(videoEditor.logo.size * 0.85))}px`;
+        applyLogoPlacement(previewLogoText);
+      }
+    } else if (videoEditor.logo.enabled && videoEditor.logo.mode !== 'text' && videoEditor.logo.path) {
+      if (previewLogoText) previewLogoText.classList.add('hidden');
       previewLogoImg.classList.remove('hidden');
       previewLogoImg.style.width = `${videoEditor.logo.size}%`;
-      previewLogoImg.style.opacity = String(videoEditor.logo.opacity / 100);
-      if (videoEditor.logo.position === 'custom' && videoEditor.logo.xPct !== null && videoEditor.logo.yPct !== null) {
-        previewLogoImg.style.left = `${videoEditor.logo.xPct}%`;
-        previewLogoImg.style.top = `${videoEditor.logo.yPct}%`;
-        previewLogoImg.style.right = 'auto';
-        previewLogoImg.style.bottom = 'auto';
-      } else {
-        previewLogoImg.style.top = videoEditor.logo.position.startsWith('top') ? '10px' : 'auto';
-        previewLogoImg.style.bottom = videoEditor.logo.position.startsWith('bottom') ? '10px' : 'auto';
-        previewLogoImg.style.left = videoEditor.logo.position.endsWith('left') ? '10px' : 'auto';
-        previewLogoImg.style.right = videoEditor.logo.position.endsWith('right') ? '10px' : 'auto';
-      }
+      applyLogoPlacement(previewLogoImg);
     } else {
       previewLogoImg.classList.add('hidden');
+      if (previewLogoText) previewLogoText.classList.add('hidden');
     }
 
     updateLiveSubtitleOverlay();
@@ -1537,17 +1575,76 @@
     });
   }
   makePreviewDraggable(previewLogoImg, 'logo');
+  makePreviewDraggable(previewLogoText, 'logo');
   makePreviewDraggable(previewAdsImg, 'ads');
   makePreviewDraggable(previewAdsVideo, 'ads');
   makePreviewDraggable(previewAdsText, 'adsText');
 
+  function attachBlurBoxInteraction(boxEl, boxIdx) {
+    if (!boxEl) return;
+    boxEl.addEventListener('click', (e) => e.stopPropagation());
+    boxEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !playerContainer) return;
+      e.preventDefault();
+      e.stopPropagation();
+      activeBlurIdx = boxIdx;
+      const box = videoEditor.blurBoxes[boxIdx];
+      if (!box) return;
+      const isResize = e.target.classList.contains('blur-resize-handle');
+      const rect = playerContainer.getBoundingClientRect();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const origX = box.x;
+      const origY = box.y;
+      const origW = box.w;
+      const origH = box.h;
+
+      const onMove = (mv) => {
+        const dxPct = ((mv.clientX - startX) / rect.width) * 100;
+        const dyPct = ((mv.clientY - startY) / rect.height) * 100;
+        if (isResize) {
+          box.w = Math.round(Math.max(8, Math.min(100 - origX, origW + dxPct)));
+          box.h = Math.round(Math.max(5, Math.min(100 - origY, origH + dyPct)));
+        } else {
+          box.x = Math.round(Math.max(0, Math.min(100 - origW, origX + dxPct)));
+          box.y = Math.round(Math.max(0, Math.min(100 - origH, origY + dyPct)));
+        }
+        syncEditorUiAndPreview();
+      };
+      const onUp = () => {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      };
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+  }
+  attachBlurBoxInteraction(previewBlurBox, 0);
+
   btnEdLogoEnable.addEventListener('click', () => {
     videoEditor.logo.enabled = !videoEditor.logo.enabled;
-    if (videoEditor.logo.enabled && !videoEditor.logo.path) {
+    if (videoEditor.logo.enabled && videoEditor.logo.mode !== 'text' && !videoEditor.logo.path) {
       showToast('សូមចុច «ជ្រើសរើស Logo» ជាមុនសិន!', 'warning', 2800);
     }
     syncEditorUiAndPreview();
   });
+
+  logoModeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      videoEditor.logo.mode = btn.dataset.logomode;
+      syncEditorUiAndPreview();
+    });
+  });
+
+  if (edLogoTextInput) {
+    edLogoTextInput.addEventListener('input', () => {
+      videoEditor.logo.text = edLogoTextInput.value;
+      if (edLogoTextInput.value.trim() && !videoEditor.logo.enabled) {
+        videoEditor.logo.enabled = true;
+      }
+      syncEditorUiAndPreview();
+    });
+  }
 
   btnSelectLogo.addEventListener('click', async () => {
     const fp = await api.selectLogo();

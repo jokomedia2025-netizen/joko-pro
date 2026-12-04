@@ -423,7 +423,16 @@ function registerIpc() {
     }
 
     let tempAdsTextPng = '';
+    let tempLogoTextPng = '';
     try {
+      if (videoEditor && videoEditor.logo && videoEditor.logo.enabled && videoEditor.logo.mode === 'text' && videoEditor.logo.pngBase64) {
+        const b64 = String(videoEditor.logo.pngBase64).replace(/^data:image\/png;base64,/, '');
+        fs.mkdirSync(TEMP_DIR, { recursive: true });
+        tempLogoTextPng = path.join(TEMP_DIR, `logo_text_${Date.now()}.png`);
+        fs.writeFileSync(tempLogoTextPng, Buffer.from(b64, 'base64'));
+        videoEditor.logo.path = tempLogoTextPng;
+        delete videoEditor.logo.pngBase64;
+      }
       if (videoEditor && videoEditor.adsText && videoEditor.adsText.enabled && videoEditor.adsText.pngBase64) {
         const b64 = String(videoEditor.adsText.pngBase64).replace(/^data:image\/png;base64,/, '');
         fs.mkdirSync(TEMP_DIR, { recursive: true });
@@ -455,6 +464,9 @@ function registerIpc() {
     } finally {
       if (tempAdsTextPng) {
         try { fs.rmSync(tempAdsTextPng, { force: true }); } catch {}
+      }
+      if (tempLogoTextPng) {
+        try { fs.rmSync(tempLogoTextPng, { force: true }); } catch {}
       }
     }
   });

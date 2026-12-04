@@ -310,6 +310,7 @@ function buildVideoFilterGraph({ videoEditor, subtitleSrtPath, logoInputIndex, a
     const vidW = (meta && meta.width) || 720;
     const sizePct = Math.max(5, Math.min(50, Number(ed.logo.size) || 16));
     const logoW = Math.max(24, Math.round((vidW * sizePct) / 100 / 2) * 2);
+    const scaleExpr = ed.logo.mode === 'text' ? `scale=trunc(iw*${(vidW / 720).toFixed(3)}/2)*2:-1` : `scale=${logoW}:-1`;
     const alpha = Math.max(0.1, Math.min(1.0, (Number(ed.logo.opacity) || 85) / 100));
     const posMap = {
       'top-left': 'x=18:y=18',
@@ -324,7 +325,7 @@ function buildVideoFilterGraph({ videoEditor, subtitleSrtPath, logoInputIndex, a
       posExpr = `x=min(W-w\\,max(0\\,trunc(W*${xp}))):y=min(H-h\\,max(0\\,trunc(H*${yp})))`;
     }
     filterParts.push(
-      `[${logoInputIndex}:v]format=rgba,colorchannelmixer=aa=${alpha.toFixed(2)},scale=${logoW}:-1[vlogo];` +
+      `[${logoInputIndex}:v]format=rgba,colorchannelmixer=aa=${alpha.toFixed(2)},${scaleExpr}[vlogo];` +
       `[${curLabel}][vlogo]overlay=${posExpr}[vlogo_out]`
     );
     curLabel = 'vlogo_out';

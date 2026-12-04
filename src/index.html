@@ -218,18 +218,28 @@
                     <input type="range" id="edBlurStrength" min="4" max="36" step="1" value="18" />
                   </div>
                 </div>
+                <div class="ed-file-note" style="margin-top:8px;" data-i18n="blurDragHint">💡 អាច អូសផ្លាស់ទី និង ទាញជ្រុង ប្រអប់នីមួយៗផ្ទាល់លើ Video Preview!</div>
               </div>
 
               <!-- Tab 3: Logo -->
               <div class="ed-pane" id="edPaneLogo">
                 <div class="ed-toggle-row" style="margin-bottom:8px;">
                   <button class="ed-toggle-chip" id="btnEdLogoEnable">
-                    <span data-i18n="logoEnableLabel">🖼️ បើក Logo</span>
+                    <span data-i18n="logoEnableLabel">🖼️ បើក Logo / ឈ្មោះ Channel</span>
                     <span class="ed-chip-badge" id="badgeEdLogo">OFF</span>
                   </button>
-                  <button class="ed-action-btn" id="btnSelectLogo" data-i18n="selectLogoBtn">📁 ជ្រើសរើស Logo</button>
                 </div>
-                <div class="ed-file-note" id="edLogoFileName" data-i18n="noLogoSelected">មិនទាន់ជ្រើសរើសរូបភាព Logo ទេ</div>
+                <div class="logo-mode-switch" id="logoModeSwitch">
+                  <button class="logo-mode-btn" data-logomode="text" data-i18n="logoModeText">ឈ្មោះ Channel (Text)</button>
+                  <button class="logo-mode-btn active" data-logomode="image" data-i18n="logoModeImage">រូប Logo (.png)</button>
+                </div>
+                <div id="logoTextControls" class="hidden" style="margin-top:8px;">
+                  <input type="text" id="edLogoTextInput" class="ed-text-input" data-i18n-placeholder="logoTextPlaceholder" placeholder="ឧ. @MyChannelKH" />
+                </div>
+                <div id="logoImageControls" style="margin-top:8px;">
+                  <button class="ed-action-btn" id="btnSelectLogo" data-i18n="selectLogoBtn">📁 ជ្រើសរើស Logo</button>
+                  <div class="ed-file-note" id="edLogoFileName" style="margin-top:5px;" data-i18n="noLogoSelected">មិនទាន់ជ្រើសរើសរូបភាព Logo ទេ</div>
+                </div>
                 <div class="ed-sub-label" style="margin-top:8px;" data-i18n="logoPosLabel">ទីតាំង Logo</div>
                 <div class="preset-row" id="logoPosRow">
                   <button class="preset-btn" data-logopos="top-left" data-i18n="posTopLeft">លើ-ឆ្វេង</button>
@@ -478,9 +488,10 @@
 
             <!-- Live Video Editor Overlays -->
             <div class="preview-blur-layer" id="previewBlurLayer">
-              <div class="preview-blur-box hidden" id="previewBlurBox"></div>
+              <div class="preview-blur-box hidden" id="previewBlurBox"><div class="blur-resize-handle" data-bluridx="0"></div></div>
             </div>
             <img class="preview-logo-img hidden" id="previewLogoImg" alt="Logo" />
+            <div class="preview-logo-text hidden" id="previewLogoText"></div>
             <img class="preview-ads-media hidden" id="previewAdsImg" alt="Ads" />
             <video class="preview-ads-media hidden" id="previewAdsVideo" autoplay loop muted playsinline></video>
             <div class="preview-ads-text hidden" id="previewAdsText"></div>
