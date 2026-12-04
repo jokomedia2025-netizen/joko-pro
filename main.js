@@ -326,7 +326,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('srt:parseText', (_evt, rawText) => {
-    return parseSrt(String(rawText || ''));
+    return parseSrt(String(rawText || ''), { keepCjk: true });
   });
 
   ipcMain.handle('srt:saveFile', async (_evt, { cues, defaultName }) => {

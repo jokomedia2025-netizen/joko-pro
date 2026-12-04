@@ -139,8 +139,47 @@ async function callGroqChat({ apiKey, systemPrompt, userPrompt }) {
   return res?.choices?.[0]?.message?.content?.trim() || '';
 }
 
-async function autoTranslateCues({ cues = [], targetLang = 'km', apiKey = '' }) {
+const ROLE_TO_TAG = {
+  male: '(ប្រុស)',
+  female: '(ស្រី)',
+  boy: '(ក្មេងប្រុស)',
+  girl: '(ក្មេងស្រី)',
+  old_man: '(ប្រុសចាស់)',
+  old_woman: '(ស្រីចាស់)',
+  sub_male: '(តួរងប្រុស)',
+  sub_female: '(តួរងស្រី)',
+};
+
+async function translateAndClassifyWithLlm({ items, targetLang, apiKey }) {
   const langName = targetLang === 'en' ? 'English' : targetLang === 'zh' ? 'Simplified Chinese' : 'Khmer (Cambodian)';
+  const isGroq = apiKey.startsWith('gsk_');
+  const batchSize = 25;
+  const out = [];
+  for (let i = 0; i < items.length; i += batchSize) {
+    const batch = items.slice(i, i + batchSize);
+    const payload = batch.map((c, idx) => ({ idx, text: c.text }));
+    const sysPrompt =
+      `You are a professional video dubbing translator & dialogue analyst. For each item:\n` +
+      `1. Translate 'text' into natural, spoken ${langName} suitable for video dubbing.\n` +
+      `2. Identify the most likely speaker 'role' from ONLY these 8 exact values:\n` +
+      `   "male", "female", "boy", "girl", "old_man", "old_woman", "sub_male", "sub_female".\n` +
+      `   Use dialogue context (e.g. calling mom/dad, elderly tone, main/supporting speaker). Default to "male" or "female" if unsure.\n` +
+      `Return ONLY a valid JSON array of objects with keys "idx", "role", and "text".`;
+    const raw = isGroq
+      ? await callGroqChat({ apiKey, systemPrompt: sysPrompt, userPrompt: JSON.stringify(payload) })
+      : await callGemini({ apiKey, systemPrompt: sysPrompt, userPrompt: JSON.stringify(payload) });
+    const parsed = JSON.parse(stripCodeFences(raw));
+    const map = new Map(parsed.map((item) => [item.idx, item]));
+    batch.forEach((c, idx) => {
+      const m = map.get(idx);
+      const role = m && ROLE_TO_TAG[m.role] ? m.role : (c.role || 'male');
+      out.push({ ...c, role, text: (m && m.text) || c.text });
+    });
+  }
+  return out;
+}
+
+async function autoTranslateCues({ cues = [], targetLang = 'km', apiKey = '' }) {
   const key = String(apiKey || '').trim();
 
   if (!key) {
@@ -152,26 +191,8 @@ async function autoTranslateCues({ cues = [], targetLang = 'km', apiKey = '' }) 
     return { cues: out, mode: 'free' };
   }
 
-  const batchSize = 25;
-  const out = [];
-  const isGroq = key.startsWith('gsk_');
-  for (let i = 0; i < cues.length; i += batchSize) {
-    const batch = cues.slice(i, i + batchSize);
-    const payload = batch.map((c, idx) => ({ idx, text: c.text }));
-    const sysPrompt =
-      `You are a professional video dubbing translator. Translate each item's 'text' into natural, ` +
-      `spoken ${langName} suitable for voiceover dubbing. Keep it concise to match video timing. ` +
-      `Return ONLY a valid JSON array of objects with keys "idx" and "text".`;
-    const raw = isGroq
-      ? await callGroqChat({ apiKey: key, systemPrompt: sysPrompt, userPrompt: JSON.stringify(payload) })
-      : await callGemini({ apiKey: key, systemPrompt: sysPrompt, userPrompt: JSON.stringify(payload) });
-    const parsed = JSON.parse(stripCodeFences(raw));
-    const map = new Map(parsed.map((item) => [item.idx, item.text]));
-    batch.forEach((c, idx) => {
-      out.push({ ...c, text: map.get(idx) || c.text });
-    });
-  }
-  return { cues: out, mode: isGroq ? 'groq' : 'gemini' };
+  const out = await translateAndClassifyWithLlm({ items: cues, targetLang, apiKey: key });
+  return { cues: out, mode: key.startsWith('gsk_') ? 'groq' : 'gemini' };
 }
 
 function extractAudioMp3(videoPath, outMp3Path) {
@@ -204,20 +225,32 @@ async function autoTranscribeVideo({ videoPath, tempDir, apiKey, targetLang = 'k
 
     if (key.startsWith('gsk_')) {
       const whisperRes = await callGroqWhisper({ apiKey: key, mp3Path });
-      const segs = Array.isArray(whisperRes?.segments) ? whisperRes.segments : [];
-      const tl = targetLang === 'en' ? 'en' : targetLang === 'zh' ? 'zh' : 'km';
+      let segs = Array.isArray(whisperRes?.segments) ? whisperRes.segments : [];
       if (!segs.length && whisperRes?.text) {
-        const translated = await freeGoogleTranslate(whisperRes.text, tl);
-        return `1\n00:00:00,000 --> 00:00:05,000\n${translated}\n`;
+        segs = [{ start: 0, end: 5, text: whisperRes.text }];
       }
-      const lines = [];
-      for (let i = 0; i < segs.length; i++) {
-        const seg = segs[i];
-        const rawTxt = String(seg.text || '').trim();
-        if (!rawTxt) continue;
-        const finalTxt = await freeGoogleTranslate(rawTxt, tl);
-        lines.push(`${lines.length + 1}\n${fmtSrtTs(seg.start)} --> ${fmtSrtTs(seg.end)}\n${finalTxt}`);
+      const cleanSegs = segs
+        .map((s) => ({ start: s.start, end: Math.max(s.start + 0.4, s.end), text: String(s.text || '').trim() }))
+        .filter((s) => s.text.length > 0);
+      if (!cleanSegs.length) {
+        return '';
       }
+
+      let classified = cleanSegs;
+      try {
+        classified = await translateAndClassifyWithLlm({ items: cleanSegs, targetLang, apiKey: key });
+      } catch {
+        const tl = targetLang === 'en' ? 'en' : targetLang === 'zh' ? 'zh' : 'km';
+        classified = [];
+        for (const s of cleanSegs) {
+          classified.push({ ...s, role: 'male', text: await freeGoogleTranslate(s.text, tl) });
+        }
+      }
+
+      const lines = classified.map((seg, i) => {
+        const tag = ROLE_TO_TAG[seg.role] || '(ប្រុស)';
+        return `${i + 1}\n${fmtSrtTs(seg.start)} --> ${fmtSrtTs(seg.end)}\n${tag} ${seg.text}`;
+      });
       return lines.join('\n\n') + '\n';
     }
 

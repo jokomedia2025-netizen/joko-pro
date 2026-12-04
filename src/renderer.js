@@ -2194,6 +2194,7 @@
         res.cues.forEach((item, i) => {
           if (srtCues[i]) {
             srtCues[i].text = item.text;
+            if (item.role) srtCues[i].role = item.role;
             srtCues[i].audioUrl = '';
             srtCues[i].status = 'pending';
           }

@@ -148,8 +148,9 @@ function parseTimestampMs(raw) {
   return NaN;
 }
 
-function parseSrt(rawInput) {
+function parseSrt(rawInput, options = {}) {
   if (!rawInput || typeof rawInput !== 'string') return [];
+  const keepCjk = Boolean(options.keepCjk);
 
   let text = rawInput.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
@@ -201,11 +202,14 @@ function parseSrt(rawInput) {
       .map((line) => stripCitations(line).replace(STRIP_ROLE_RE, ' ').trim())
       .filter(Boolean);
 
-    const spokenText = cleanedLines
+    let spokenText = cleanedLines
       .join(' ')
       .replace(/<[^>]+>/g, '')
-      .replace(/[*_`~#♪♫🎵🎶]/g, ' ')
-      .replace(/[\u4E00-\u9FFF\u3400-\u4DBF\u3000-\u303F\uFF00-\uFFEF]/g, ' ')
+      .replace(/[*_`~#♪♫🎵🎶]/g, ' ');
+    if (!keepCjk) {
+      spokenText = spokenText.replace(/[\u4E00-\u9FFF\u3400-\u4DBF\u3000-\u303F\uFF00-\uFFEF]/g, ' ');
+    }
+    spokenText = spokenText
       .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -214,8 +218,9 @@ function parseSrt(rawInput) {
       ? spokenText.toWellFormed().replace(/\uFFFD/g, '')
       : spokenText.replace(/[\uD800-\uDFFF]/g, '');
 
-    // Must contain at least one pronounceable Khmer, Latin, or digit character
-    if (!safeText || !/[\u1780-\u17FFA-Za-z0-9]/.test(safeText)) continue;
+    // Must contain at least one pronounceable Khmer, Latin, digit, or (when keepCjk) CJK character
+    const validRe = keepCjk ? /[\u1780-\u17FFA-Za-z0-9\u4E00-\u9FFF]/ : /[\u1780-\u17FFA-Za-z0-9]/;
+    if (!safeText || !validRe.test(safeText)) continue;
 
     cues.push({
       index: cues.length + 1,
