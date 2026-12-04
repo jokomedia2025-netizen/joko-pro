@@ -1,6 +1,6 @@
 {
   "name": "joko-pro",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "Joko Pro — Electron JS Desktop Khmer Video Dubbing Tool",
   "jokoUpdater": {
     "owner": "jokomedia2025-netizen",
