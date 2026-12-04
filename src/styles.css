@@ -1834,6 +1834,115 @@ body {
   cursor: pointer;
 }
 
+/* ================= GLOBAL BUTTON HOVER & PRESS ANIMATION ================= */
+.btn-sec,
+.srt-btn,
+.srt-icon-btn,
+.srt-nudge-btn,
+.editor-tab,
+.preset-btn,
+.ed-toggle-chip,
+.ed-action-btn,
+.editor-reset-btn,
+.open-folder-btn,
+.src-pill,
+.row-btn,
+.btn-modal-cancel,
+.btn-modal-confirm,
+.chip-btn,
+.blur-chip,
+.sub-preset-card,
+.lang-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.18s ease,
+              background 0.18s ease,
+              border-color 0.18s ease,
+              filter 0.18s ease;
+}
+
+.btn-sec::after,
+.srt-btn::after,
+.editor-tab::after,
+.preset-btn::after,
+.ed-toggle-chip::after,
+.ed-action-btn::after,
+.editor-reset-btn::after,
+.open-folder-btn::after,
+.row-btn::after,
+.chip-btn::after,
+.sub-preset-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -130%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.22) 50%, transparent 80%);
+  transform: skewX(-18deg);
+  transition: left 0.45s ease;
+  pointer-events: none;
+}
+
+.btn-sec:hover:not(:disabled)::after,
+.srt-btn:hover:not(:disabled)::after,
+.editor-tab:hover:not(:disabled)::after,
+.preset-btn:hover:not(:disabled)::after,
+.ed-toggle-chip:hover:not(:disabled)::after,
+.ed-action-btn:hover:not(:disabled)::after,
+.editor-reset-btn:hover:not(:disabled)::after,
+.open-folder-btn:hover:not(:disabled)::after,
+.row-btn:hover:not(:disabled)::after,
+.chip-btn:hover:not(:disabled)::after,
+.sub-preset-card:hover:not(:disabled)::after {
+  left: 145%;
+}
+
+.btn-sec:hover:not(:disabled),
+.srt-btn:hover:not(:disabled),
+.srt-icon-btn:hover:not(:disabled),
+.srt-nudge-btn:hover:not(:disabled),
+.editor-tab:hover:not(:disabled),
+.preset-btn:hover:not(:disabled),
+.ed-toggle-chip:hover:not(:disabled),
+.ed-action-btn:hover:not(:disabled),
+.editor-reset-btn:hover:not(:disabled),
+.open-folder-btn:hover:not(:disabled),
+.src-pill:hover:not(:disabled),
+.row-btn:hover:not(:disabled),
+.btn-modal-cancel:hover:not(:disabled),
+.btn-modal-confirm:hover:not(:disabled),
+.chip-btn:hover:not(:disabled),
+.blur-chip:hover:not(:disabled),
+.sub-preset-card:hover:not(:disabled),
+.lang-btn:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.02);
+  box-shadow: 0 5px 14px rgba(124, 58, 237, 0.25);
+  filter: brightness(1.08);
+}
+
+.btn-sec:active:not(:disabled),
+.srt-btn:active:not(:disabled),
+.srt-icon-btn:active:not(:disabled),
+.srt-nudge-btn:active:not(:disabled),
+.editor-tab:active:not(:disabled),
+.preset-btn:active:not(:disabled),
+.ed-toggle-chip:active:not(:disabled),
+.ed-action-btn:active:not(:disabled),
+.editor-reset-btn:active:not(:disabled),
+.open-folder-btn:active:not(:disabled),
+.src-pill:active:not(:disabled),
+.row-btn:active:not(:disabled),
+.btn-modal-cancel:active:not(:disabled),
+.btn-modal-confirm:active:not(:disabled),
+.chip-btn:active:not(:disabled),
+.blur-chip:active:not(:disabled),
+.sub-preset-card:active:not(:disabled),
+.lang-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
+}
+
 .srt-btn-cyan {
   background: linear-gradient(135deg, rgba(6, 182, 212, 0.85), rgba(14, 165, 233, 0.85));
   color: #fff;
@@ -2433,6 +2542,115 @@ body {
   font-weight: 600;
   outline: none;
   cursor: pointer;
+}
+
+/* ================= GLOBAL BUTTON HOVER & PRESS ANIMATION ================= */
+.btn-sec,
+.srt-btn,
+.srt-icon-btn,
+.srt-nudge-btn,
+.editor-tab,
+.preset-btn,
+.ed-toggle-chip,
+.ed-action-btn,
+.editor-reset-btn,
+.open-folder-btn,
+.src-pill,
+.row-btn,
+.btn-modal-cancel,
+.btn-modal-confirm,
+.chip-btn,
+.blur-chip,
+.sub-preset-card,
+.lang-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.18s ease,
+              background 0.18s ease,
+              border-color 0.18s ease,
+              filter 0.18s ease;
+}
+
+.btn-sec::after,
+.srt-btn::after,
+.editor-tab::after,
+.preset-btn::after,
+.ed-toggle-chip::after,
+.ed-action-btn::after,
+.editor-reset-btn::after,
+.open-folder-btn::after,
+.row-btn::after,
+.chip-btn::after,
+.sub-preset-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -130%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.22) 50%, transparent 80%);
+  transform: skewX(-18deg);
+  transition: left 0.45s ease;
+  pointer-events: none;
+}
+
+.btn-sec:hover:not(:disabled)::after,
+.srt-btn:hover:not(:disabled)::after,
+.editor-tab:hover:not(:disabled)::after,
+.preset-btn:hover:not(:disabled)::after,
+.ed-toggle-chip:hover:not(:disabled)::after,
+.ed-action-btn:hover:not(:disabled)::after,
+.editor-reset-btn:hover:not(:disabled)::after,
+.open-folder-btn:hover:not(:disabled)::after,
+.row-btn:hover:not(:disabled)::after,
+.chip-btn:hover:not(:disabled)::after,
+.sub-preset-card:hover:not(:disabled)::after {
+  left: 145%;
+}
+
+.btn-sec:hover:not(:disabled),
+.srt-btn:hover:not(:disabled),
+.srt-icon-btn:hover:not(:disabled),
+.srt-nudge-btn:hover:not(:disabled),
+.editor-tab:hover:not(:disabled),
+.preset-btn:hover:not(:disabled),
+.ed-toggle-chip:hover:not(:disabled),
+.ed-action-btn:hover:not(:disabled),
+.editor-reset-btn:hover:not(:disabled),
+.open-folder-btn:hover:not(:disabled),
+.src-pill:hover:not(:disabled),
+.row-btn:hover:not(:disabled),
+.btn-modal-cancel:hover:not(:disabled),
+.btn-modal-confirm:hover:not(:disabled),
+.chip-btn:hover:not(:disabled),
+.blur-chip:hover:not(:disabled),
+.sub-preset-card:hover:not(:disabled),
+.lang-btn:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.02);
+  box-shadow: 0 5px 14px rgba(124, 58, 237, 0.25);
+  filter: brightness(1.08);
+}
+
+.btn-sec:active:not(:disabled),
+.srt-btn:active:not(:disabled),
+.srt-icon-btn:active:not(:disabled),
+.srt-nudge-btn:active:not(:disabled),
+.editor-tab:active:not(:disabled),
+.preset-btn:active:not(:disabled),
+.ed-toggle-chip:active:not(:disabled),
+.ed-action-btn:active:not(:disabled),
+.editor-reset-btn:active:not(:disabled),
+.open-folder-btn:active:not(:disabled),
+.src-pill:active:not(:disabled),
+.row-btn:active:not(:disabled),
+.btn-modal-cancel:active:not(:disabled),
+.btn-modal-confirm:active:not(:disabled),
+.chip-btn:active:not(:disabled),
+.blur-chip:active:not(:disabled),
+.sub-preset-card:active:not(:disabled),
+.lang-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
 }
 
 .srt-btn-cyan {
@@ -3056,6 +3274,115 @@ body {
   font-weight: 600;
   outline: none;
   cursor: pointer;
+}
+
+/* ================= GLOBAL BUTTON HOVER & PRESS ANIMATION ================= */
+.btn-sec,
+.srt-btn,
+.srt-icon-btn,
+.srt-nudge-btn,
+.editor-tab,
+.preset-btn,
+.ed-toggle-chip,
+.ed-action-btn,
+.editor-reset-btn,
+.open-folder-btn,
+.src-pill,
+.row-btn,
+.btn-modal-cancel,
+.btn-modal-confirm,
+.chip-btn,
+.blur-chip,
+.sub-preset-card,
+.lang-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.18s ease,
+              background 0.18s ease,
+              border-color 0.18s ease,
+              filter 0.18s ease;
+}
+
+.btn-sec::after,
+.srt-btn::after,
+.editor-tab::after,
+.preset-btn::after,
+.ed-toggle-chip::after,
+.ed-action-btn::after,
+.editor-reset-btn::after,
+.open-folder-btn::after,
+.row-btn::after,
+.chip-btn::after,
+.sub-preset-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -130%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.22) 50%, transparent 80%);
+  transform: skewX(-18deg);
+  transition: left 0.45s ease;
+  pointer-events: none;
+}
+
+.btn-sec:hover:not(:disabled)::after,
+.srt-btn:hover:not(:disabled)::after,
+.editor-tab:hover:not(:disabled)::after,
+.preset-btn:hover:not(:disabled)::after,
+.ed-toggle-chip:hover:not(:disabled)::after,
+.ed-action-btn:hover:not(:disabled)::after,
+.editor-reset-btn:hover:not(:disabled)::after,
+.open-folder-btn:hover:not(:disabled)::after,
+.row-btn:hover:not(:disabled)::after,
+.chip-btn:hover:not(:disabled)::after,
+.sub-preset-card:hover:not(:disabled)::after {
+  left: 145%;
+}
+
+.btn-sec:hover:not(:disabled),
+.srt-btn:hover:not(:disabled),
+.srt-icon-btn:hover:not(:disabled),
+.srt-nudge-btn:hover:not(:disabled),
+.editor-tab:hover:not(:disabled),
+.preset-btn:hover:not(:disabled),
+.ed-toggle-chip:hover:not(:disabled),
+.ed-action-btn:hover:not(:disabled),
+.editor-reset-btn:hover:not(:disabled),
+.open-folder-btn:hover:not(:disabled),
+.src-pill:hover:not(:disabled),
+.row-btn:hover:not(:disabled),
+.btn-modal-cancel:hover:not(:disabled),
+.btn-modal-confirm:hover:not(:disabled),
+.chip-btn:hover:not(:disabled),
+.blur-chip:hover:not(:disabled),
+.sub-preset-card:hover:not(:disabled),
+.lang-btn:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.02);
+  box-shadow: 0 5px 14px rgba(124, 58, 237, 0.25);
+  filter: brightness(1.08);
+}
+
+.btn-sec:active:not(:disabled),
+.srt-btn:active:not(:disabled),
+.srt-icon-btn:active:not(:disabled),
+.srt-nudge-btn:active:not(:disabled),
+.editor-tab:active:not(:disabled),
+.preset-btn:active:not(:disabled),
+.ed-toggle-chip:active:not(:disabled),
+.ed-action-btn:active:not(:disabled),
+.editor-reset-btn:active:not(:disabled),
+.open-folder-btn:active:not(:disabled),
+.src-pill:active:not(:disabled),
+.row-btn:active:not(:disabled),
+.btn-modal-cancel:active:not(:disabled),
+.btn-modal-confirm:active:not(:disabled),
+.chip-btn:active:not(:disabled),
+.blur-chip:active:not(:disabled),
+.sub-preset-card:active:not(:disabled),
+.lang-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
 }
 
 .srt-btn-cyan {
