@@ -36,6 +36,10 @@
       </div>
 
       <div class="titlebar-controls">
+        <button class="ollama-pill" id="btnOllamaPill" title="បិទបើកគ្មានអ៊ីនធឺណិត">
+          <span class="ollama-dot" id="ollamaPillDot"></span>
+          <span id="ollamaPillText">បិទបើកគ្មានអ៊ីនធឺណិត: OFF</span>
+        </button>
         <button class="ai-core-pill" id="btnAiCore" title="AI Core Observatory">🛸 AI Core</button>
         <div class="lang-switch" id="langSwitch" title="Switch Language / ប្តូរភាសា">
           <button class="lang-btn active" data-lang="km">ខ្មែរ</button>
@@ -862,6 +866,50 @@
             <button class="preset-btn" data-strategy="failover">Failover</button>
           </div>
           <button class="btn-modal-cancel" id="btnCloseCoreModalFoot" data-i18n="cancelBtn">បិទ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ollama Offline AI Modal (Zero-Config 1-Click) -->
+    <div class="modal-backdrop hidden" id="ollamaModal">
+      <div class="modal-card ollama-modal-card">
+        <div class="modal-header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="modal-title">បិទបើកគ្មានអ៊ីនធឺណិត</span>
+            <span class="ollama-conn-badge" id="ollamaConnBadge">កំពុងពិនិត្យ...</span>
+          </div>
+          <button class="modal-close" id="btnCloseOllamaModal">✕</button>
+        </div>
+        <div class="ollama-modal-body">
+          <label class="ollama-toggle-row">
+            <div>
+              <div class="ollama-toggle-title">បើកការបកប្រែ Offline (ឥតគិតថ្លៃ ១០០%)</div>
+              <div class="ollama-toggle-sub">បើកហើយប្រើបានភ្លាមៗ — មិនបាច់បំពេញ Link ឬ API Key ទេ។</div>
+            </div>
+            <input type="checkbox" id="ollamaEnabledToggle" class="ollama-switch-input" />
+            <span class="ollama-switch-slider"></span>
+          </label>
+
+          <div class="ollama-field-group">
+            <label class="ollama-label">ជ្រើសរើស AI Model (ស្វ័យប្រវត្តិ)</label>
+            <select id="ollamaModelSelect" class="ollama-input"></select>
+          </div>
+
+          <div class="ollama-guide-box hidden" id="ollamaSetupBox">
+            <div class="ollama-guide-title" id="ollamaSetupStatus">⚠️ មិនទាន់មាន Ollama ឬ Model ក្នុងម៉ាស៊ីនទេ</div>
+            <button class="btn-modal-confirm sheen-btn" id="btnOneClickOllamaSetup" style="width:100%;margin-top:8px;padding:9px 14px;">
+              🚀 ដំឡើង &amp; ភ្ជាប់ស្វ័យប្រវត្តិ (1-Click Setup)
+            </button>
+          </div>
+
+          <div class="ollama-guide-box">
+            <div class="ollama-guide-list" style="padding-left:0;list-style:none;">
+              💡 បើក Switch ខាងលើរួចបិទផ្ទាំងនេះបានភ្លាម (រក្សាទុកស្វ័យប្រវត្តិ)។ បើ Ollama មិនដំណើរការ កម្មវិធីនឹងប្រើ Groq/Gemini ឬ Google Translate ជំនួសដោយស្វ័យប្រវត្តិ។
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" style="justify-content:flex-end;">
+          <button class="btn-modal-confirm sheen-btn" id="btnCancelOllamaModal">រួចរាល់ (បិទ)</button>
         </div>
       </div>
     </div>

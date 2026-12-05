@@ -1,12 +1,15 @@
 const fs = require('fs');
 const path = require('path');
+const http = require('http');
 const https = require('https');
 const { spawn } = require('child_process');
 const ffmpegPath = require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked');
+const { resolvePython } = require('./python');
 
 function httpsRequestJson(url, { method = 'GET', headers = {}, body = null, timeoutMs = 120000 } = {}) {
   return new Promise((resolve, reject) => {
-    const req = https.request(url, { method, headers, timeout: timeoutMs }, (res) => {
+    const client = String(url || '').startsWith('http://') ? http : https;
+    const req = client.request(url, { method, headers, timeout: timeoutMs }, (res) => {
       let data = '';
       res.on('data', (chunk) => {
         data += chunk.toString();
@@ -37,7 +40,7 @@ async function freeGoogleTranslate(text, targetLang = 'km') {
   if (!clean) return clean;
   const tl = targetLang === 'en' ? 'en' : targetLang === 'zh' ? 'zh-CN' : 'km';
   const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${tl}&dt=t&q=${encodeURIComponent(clean)}`;
-  const data = await httpsRequestJson(url, { timeoutMs: 20000 });
+  const data = await httpsRequestJson(url, { timeoutMs: 3500 });
   if (!Array.isArray(data) || !Array.isArray(data[0])) return clean;
   return data[0].map((c) => (Array.isArray(c) && c[0] ? c[0] : '')).join('').trim() || clean;
 }
@@ -130,8 +133,120 @@ async function callGroqWhisper({ apiKey, mp3Path }) {
 
 function extractJsonArray(raw) {
   const s = stripCodeFences(raw);
+  try {
+    const direct = JSON.parse(s);
+    if (Array.isArray(direct)) return direct;
+    if (direct && typeof direct === 'object') {
+      for (const k of ['items', 'results', 'data', 'translations', 'cues']) {
+        if (Array.isArray(direct[k])) return direct[k];
+      }
+      if (typeof direct.idx !== 'undefined' && typeof direct.text === 'string') return [direct];
+    }
+  } catch {}
   const m = s.match(/\[[\s\S]*\]/);
   return JSON.parse(m ? m[0] : s);
+}
+
+function hasKhmerChars(text) {
+  return /[\u1780-\u17FF]/.test(String(text || ''));
+}
+
+function inferRoleHeuristic(srcText, llmRole) {
+  const s = String(srcText || '');
+  const valid = ROLE_TO_TAG[llmRole] ? llmRole : '';
+  if (/\b(grandma|grandmother|old lady|granny)\b|奶奶|外婆|婆婆|老太太/i.test(s)) return 'old_woman';
+  if (/\b(grandpa|grandfather|old man)\b|爷爷|外公|老先生|老爷子/i.test(s)) return 'old_man';
+  if (/\b(little girl|baby girl|daughter|princess)\b|小女孩|女儿|闺女/i.test(s) && (!valid || valid === 'male')) return 'girl';
+  if (/\b(little boy|baby boy|son|young master)\b|小男孩|儿子/i.test(s) && (!valid || valid === 'male')) return 'boy';
+  if (/\b(madam|ma'am|mrs\.|ms\.|miss\s+[a-z]|mom|mommy|mother|sister|lady|queen|wife|girlfriend|she\s+is|her\s+|wait|excuse me)\b/i.test(s) || /妈妈|姐姐|妹妹|夫人|太太|小姐|女士|阿姨/i.test(s)) {
+    if (!valid || valid === 'male' || valid === 'sub_male') return 'female';
+  }
+  return valid || 'male';
+}
+
+function translateWithLocalNllb({ items, targetLang, onProgress, progressStart = 8, progressEnd = 98 }) {
+  return new Promise((resolve, reject) => {
+    const rootDir = path.join(__dirname, '..');
+    const py = resolvePython('nllb', rootDir);
+    const tgtCode = targetLang === 'en' ? 'eng_Latn' : targetLang === 'zh' ? 'zho_Hans' : 'khm_Khmr';
+    const pyCode = [
+      'import json, os, sys',
+      'import ctranslate2, sentencepiece as spm',
+      'from huggingface_hub import snapshot_download',
+      'tgt_code = sys.argv[1]',
+      'payload = json.loads(sys.stdin.read())',
+      'd = snapshot_download("JustFrederik/nllb-200-distilled-600M-ct2-int8", local_files_only=True)',
+      'sp_path = [os.path.join(d, f) for f in os.listdir(d) if f.endswith(".model")][0]',
+      'sp = spm.SentencePieceProcessor(sp_path)',
+      'threads = min(8, os.cpu_count() or 4)',
+      'tr = ctranslate2.Translator(d, device="cpu", compute_type="int8", intra_threads=threads)',
+      'def detect_lang(t):',
+      '    if any("\\u4e00" <= c <= "\\u9fff" for c in t): return "zho_Hans"',
+      '    if any("\\u1780" <= c <= "\\u17ff" for c in t): return "khm_Khmr"',
+      '    return "eng_Latn"',
+      'out = []',
+      'total = max(1, len(payload))',
+      'bs = 8',
+      'for i in range(0, len(payload), bs):',
+      '    batch = payload[i:i+bs]',
+      '    src_toks = [[detect_lang(x)] + sp.encode(x, out_type=str) + ["</s>"] for x in batch]',
+      '    res = tr.translate_batch(src_toks, target_prefix=[[tgt_code]] * len(batch), beam_size=1)',
+      '    for r in res:',
+      '        toks = [t for t in r.hypotheses[0] if t not in (tgt_code, "</s>")]',
+      '        out.append(sp.decode(toks).strip())',
+      '    pct = int(min(99, ((i + len(batch)) / total) * 100))',
+      '    print(f"PROGRESS:{pct}", flush=True)',
+      'print(json.dumps(out, ensure_ascii=False), flush=True)',
+    ].join('\n');
+
+    const proc = spawn(py.exe, ['-c', pyCode, tgtCode], {
+      env: { ...py.env, HF_HUB_OFFLINE: '1' },
+      windowsHide: true,
+    });
+    let stdout = '';
+    let stderr = '';
+    proc.stdout.on('data', (d) => {
+      const chunk = d.toString();
+      stdout += chunk;
+      if (onProgress) {
+        const matches = chunk.match(/PROGRESS:(\d+)/g);
+        if (matches && matches.length) {
+          const last = parseInt(matches[matches.length - 1].split(':')[1], 10);
+          if (!Number.isNaN(last)) {
+            const pct = Math.round(progressStart + (last / 100) * (progressEnd - progressStart));
+            onProgress({ percent: Math.min(99, Math.max(progressStart, pct)), stage: 'translate' });
+          }
+        }
+      }
+    });
+    proc.stderr.on('data', (d) => { stderr += d.toString(); });
+    proc.on('error', reject);
+    proc.on('close', (code) => {
+      if (code !== 0) {
+        reject(new Error(`Local NLLB failed (${code}): ${stderr.slice(-300)}`));
+        return;
+      }
+      try {
+        const lines = stdout.trim().split(/\r?\n/).filter((l) => l && !l.startsWith('PROGRESS:'));
+        const lastJson = lines[lines.length - 1] || '[]';
+        const texts = JSON.parse(lastJson);
+        if (!Array.isArray(texts) || texts.length !== items.length) {
+          reject(new Error('Local NLLB count mismatch'));
+          return;
+        }
+        const out = items.map((c, idx) => ({
+          ...c,
+          role: inferRoleHeuristic(c.text, c.role),
+          text: (texts[idx] && texts[idx].trim()) || c.text,
+        }));
+        resolve(out);
+      } catch (err) {
+        reject(new Error(`Local NLLB parse error: ${err.message}`));
+      }
+    });
+    proc.stdin.write(JSON.stringify(items.map((c) => String(c.text || ''))));
+    proc.stdin.end();
+  });
 }
 
 let cachedGroqChatModel = '';
@@ -229,75 +344,312 @@ async function callOpenAiCompatible({ apiKey, baseUrl, model, systemPrompt, user
   return res?.choices?.[0]?.message?.content?.trim() || '';
 }
 
-async function translateAndClassifyWithLlm({ items, targetLang, settings }) {
-  const langName = targetLang === 'en' ? 'English' : targetLang === 'zh' ? 'Simplified Chinese' : 'Khmer (Cambodian)';
+function findOllamaExe() {
+  const candidates = [
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'Ollama', 'ollama.exe') : '',
+    'C:\\Program Files\\Ollama\\ollama.exe',
+  ].filter(Boolean);
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  return 'ollama';
+}
+
+function isOllamaInstalled() {
+  const candidates = [
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'Ollama', 'ollama.exe') : '',
+    'C:\\Program Files\\Ollama\\ollama.exe',
+  ].filter(Boolean);
+  return candidates.some((p) => fs.existsSync(p));
+}
+
+async function checkOllamaStatus(ollamaUrl = 'http://localhost:11434') {
+  const base = String(ollamaUrl || 'http://localhost:11434').replace(/\/+$/, '');
+  const t0 = Date.now();
+  try {
+    const res = await httpsRequestJson(`${base}/api/tags`, { method: 'GET', timeoutMs: 2500 });
+    const models = Array.isArray(res?.models)
+      ? res.models.map((m) => m.name || m.model).filter(Boolean)
+      : [];
+    return { ok: true, installed: true, url: base, models, latencyMs: Date.now() - t0 };
+  } catch (err) {
+    return { ok: false, installed: isOllamaInstalled(), url: base, models: [], latencyMs: Date.now() - t0, error: err.message };
+  }
+}
+
+async function ensureOllamaRunning(ollamaUrl = 'http://localhost:11434') {
+  let status = await checkOllamaStatus(ollamaUrl);
+  if (status.ok) return status;
+  if (!status.installed) return status;
+  try {
+    const exe = findOllamaExe();
+    const child = spawn(exe, ['serve'], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.unref();
+    for (let i = 0; i < 12; i++) {
+      await new Promise((r) => setTimeout(r, 600));
+      status = await checkOllamaStatus(ollamaUrl);
+      if (status.ok) return status;
+    }
+  } catch (err) {
+    return { ...status, error: err.message };
+  }
+  return status;
+}
+
+function runCommandAsync(cmd, args, { onLine } = {}) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(cmd, args, { windowsHide: true });
+    let errText = '';
+    proc.stdout.on('data', (d) => {
+      if (onLine) onLine(d.toString());
+    });
+    proc.stderr.on('data', (d) => {
+      const s = d.toString();
+      errText += s;
+      if (onLine) onLine(s);
+    });
+    proc.on('error', reject);
+    proc.on('close', (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(errText.slice(-300) || `Exit code ${code}`));
+    });
+  });
+}
+
+async function setupOllamaOneClick({ ollamaUrl = 'http://localhost:11434', model = 'qwen2.5:3b', onProgress } = {}) {
+  let status = await ensureOllamaRunning(ollamaUrl);
+  if (!status.installed) {
+    if (onProgress) onProgress('កំពុងដំឡើង Ollama ដោយស្វ័យប្រវត្តិ...');
+    await runCommandAsync('winget', [
+      'install', '-e', '--id', 'Ollama.Ollama',
+      '--silent', '--accept-package-agreements', '--accept-source-agreements',
+    ]);
+    status = await ensureOllamaRunning(ollamaUrl);
+  }
+  if (!status.ok) {
+    throw new Error('មិនអាចបើក Ollama Server បានទេ');
+  }
+  const targetModel = model || 'qwen2.5:3b';
+  const hasModel = status.models.some((m) => m === targetModel || m.startsWith(`${targetModel}:`));
+  if (!hasModel) {
+    if (onProgress) onProgress(`កំពុងទាញយក Model ${targetModel}...`);
+    await runCommandAsync(findOllamaExe(), ['pull', targetModel], {
+      onLine: (txt) => {
+        const clean = String(txt || '').replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim();
+        if (clean && onProgress) onProgress(clean.split(/\r?\n/).pop().slice(0, 70));
+      },
+    });
+    status = await checkOllamaStatus(ollamaUrl);
+  }
+  return { ok: true, model: status.models[0] || targetModel, models: status.models };
+}
+
+async function callOllamaChat({ ollamaUrl = 'http://localhost:11434', model = 'qwen2.5:3b', systemPrompt, userPrompt, jsonMode = false }) {
+  const base = String(ollamaUrl || 'http://localhost:11434').replace(/\/+$/, '');
+  const body = {
+    model: model || 'qwen2.5:3b',
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ],
+    stream: false,
+    options: { temperature: 0.1, num_ctx: 2048, num_predict: 1024 },
+  };
+  if (jsonMode) body.format = 'json';
+  const res = await httpsRequestJson(`${base}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+    timeoutMs: 180000,
+  });
+  return res?.message?.content?.trim() || '';
+}
+
+async function translateSingleLineOllama({ text, targetLang, settings }) {
+  const langName = targetLang === 'en' ? 'English' : targetLang === 'zh' ? 'Simplified Chinese' : 'Khmer (Cambodian script ភាសាខ្មែរ)';
+  const raw = await callOllamaChat({
+    ollamaUrl: settings?.ollamaUrl || 'http://localhost:11434',
+    model: settings?.ollamaModel || 'qwen2.5:3b',
+    systemPrompt: `You are a translator. Translate the user text into natural spoken ${langName}. Output ONLY the translated text, nothing else.`,
+    userPrompt: String(text || ''),
+  });
+  return String(raw || '').trim() || text;
+}
+
+async function translateAndClassifyWithLlm({ items, targetLang, settings, onProgress, progressStart = 5, progressEnd = 98 }) {
+  const langName = targetLang === 'en' ? 'English' : targetLang === 'zh' ? 'Simplified Chinese' : 'Khmer (Cambodian script ភាសាខ្មែរ)';
+  const useOllama = Boolean(settings?.ollamaEnabled);
   const provider = settings?.provider || 'gemini';
   const gKey = pickRandomKey(settings?.geminiKeys || settings?.geminiApiKey);
   const oKey = pickRandomKey(settings?.openAiKeys || '');
   const useOpenAi = provider === 'openai' || (!gKey && oKey) || gKey.startsWith('gsk_');
   const activeKey = useOpenAi ? (oKey || gKey) : gKey;
 
-  const batchSize = 25;
+  const batchSize = useOllama ? 5 : 25;
   const out = [];
+  const total = Math.max(1, items.length);
+
+  if (useOllama) {
+    try {
+      return await translateWithLocalNllb({ items, targetLang, onProgress, progressStart, progressEnd });
+    } catch {}
+  }
+
+  if (!useOllama && !activeKey) {
+    for (let i = 0; i < items.length; i++) {
+      const c = items[i];
+      let translated = '';
+      try {
+        translated = await freeGoogleTranslate(c.text, targetLang);
+      } catch {}
+      if (!translated || translated === c.text) {
+        try {
+          const nllbRes = await translateWithLocalNllb({ items: [c], targetLang });
+          if (nllbRes && nllbRes[0] && nllbRes[0].text) translated = nllbRes[0].text;
+        } catch {}
+      }
+      const role = inferRoleHeuristic(c.text, c.role);
+      out.push({ ...c, role, text: translated || c.text });
+      if (onProgress) {
+        const pct = Math.round(progressStart + ((i + 1) / total) * (progressEnd - progressStart));
+        onProgress({ percent: Math.min(99, Math.max(progressStart, pct)), stage: 'translate' });
+      }
+    }
+    return out;
+  }
+
   for (let i = 0; i < items.length; i += batchSize) {
     const batch = items.slice(i, i + batchSize);
     const payload = batch.map((c, idx) => ({ idx, text: c.text }));
+    const khmerExample = targetLang === 'km'
+      ? `\nExample output: {"items":[{"idx":0,"role":"female","text":"ឈប់សិន! នេះជាច្បាប់តឹងរ៉ឹងណាស់។"}]}\n`
+      : '';
     const sysPrompt =
-      `You are a professional video dubbing translator & dialogue analyst. For each item:\n` +
-      `1. Translate 'text' into natural, spoken ${langName} suitable for video dubbing.\n` +
-      `2. Identify the most likely speaker 'role' from ONLY these 8 exact values:\n` +
+      `You are a professional drama dubbing translator & speaker analyst.\n` +
+      `For each dialogue item in order:\n` +
+      `1. Translate 'text' into natural spoken ${langName}. NEVER copy the English/Chinese source text.\n` +
+      `2. Determine speaker 'role' from ONLY these 8 exact values:\n` +
       `   "male", "female", "boy", "girl", "old_man", "old_woman", "sub_male", "sub_female".\n` +
-      `   Use dialogue context (e.g. calling mom/dad, elderly tone, main/supporting speaker). Default to "male" or "female" if unsure.\n` +
-      `Return ONLY a valid JSON array of objects with keys "idx", "role", and "text".`;
-    const raw = useOpenAi
-      ? await callOpenAiCompatible({
-          apiKey: activeKey,
-          baseUrl: settings?.openAiBaseUrl,
-          model: settings?.openAiModel,
-          systemPrompt: sysPrompt,
-          userPrompt: JSON.stringify(payload),
-        })
-      : await callGemini({
-          apiKey: activeKey,
-          model: settings?.geminiModel || 'auto',
-          systemPrompt: sysPrompt,
-          userPrompt: JSON.stringify(payload),
-        });
-    const parsed = extractJsonArray(raw);
-    const map = new Map(parsed.map((item) => [item.idx, item]));
-    batch.forEach((c, idx) => {
-      const m = map.get(idx);
-      const role = m && ROLE_TO_TAG[m.role] ? m.role : (c.role || 'male');
-      out.push({ ...c, role, text: (m && m.text) || c.text });
-    });
+      `   Pay close attention to dialogue turn-taking (two people arguing or replying alternate between male and female) and titles/pronouns (Miss, Madam, Mom, Wife -> female; Sir, Mr, Dad, Butler -> male; child -> boy/girl; elderly -> old_man/old_woman).\n` +
+      khmerExample +
+      (useOllama
+        ? `Return ONLY valid JSON: {"items": [{"idx": 0, "role": "male", "text": "..."}]}.`
+        : `Return ONLY a valid JSON array of objects with keys "idx", "role", and "text".`);
+
+    let parsed = [];
+    try {
+      const raw = useOllama
+        ? await callOllamaChat({
+            ollamaUrl: settings?.ollamaUrl || 'http://localhost:11434',
+            model: settings?.ollamaModel || 'qwen2.5:3b',
+            systemPrompt: sysPrompt,
+            userPrompt: JSON.stringify(payload),
+            jsonMode: true,
+          })
+        : useOpenAi
+        ? await callOpenAiCompatible({
+            apiKey: activeKey,
+            baseUrl: settings?.openAiBaseUrl,
+            model: settings?.openAiModel,
+            systemPrompt: sysPrompt,
+            userPrompt: JSON.stringify(payload),
+          })
+        : await callGemini({
+            apiKey: activeKey,
+            model: settings?.geminiModel || 'auto',
+            systemPrompt: sysPrompt,
+            userPrompt: JSON.stringify(payload),
+          });
+      parsed = extractJsonArray(raw);
+    } catch {
+      parsed = [];
+    }
+
+    const arr = Array.isArray(parsed) ? parsed : [];
+    const map = new Map(arr.map((item) => [Number(item.idx ?? item.index ?? -1), item]));
+    for (let idx = 0; idx < batch.length; idx++) {
+      const c = batch[idx];
+      const m = map.get(idx) || arr[idx];
+      let translated = (m && typeof m.text === 'string' && m.text.trim()) ? m.text.trim() : '';
+      if (!translated && !useOllama) {
+        try {
+          translated = await freeGoogleTranslate(c.text, targetLang);
+        } catch {}
+      }
+      const role = inferRoleHeuristic(c.text, m?.role || c.role);
+      out.push({ ...c, role, text: translated || c.text });
+    }
+
+    if (onProgress) {
+      const done = Math.min(total, i + batch.length);
+      const pct = Math.round(progressStart + (done / total) * (progressEnd - progressStart));
+      onProgress({ percent: Math.min(99, Math.max(progressStart, pct)), stage: 'translate' });
+    }
   }
   return out;
 }
 
-async function autoTranslateCues({ cues = [], targetLang = 'km', settings = {}, apiKey = '' }) {
+async function autoTranslateCues({ cues = [], targetLang = 'km', settings = {}, apiKey = '', onProgress = null }) {
   const effSettings = apiKey && !settings.geminiKeys && !settings.openAiKeys
     ? { ...settings, geminiKeys: apiKey }
     : settings;
   const hasAnyKey = Boolean(
+    effSettings?.ollamaEnabled ||
     pickRandomKey(effSettings?.geminiKeys || effSettings?.geminiApiKey) ||
     pickRandomKey(effSettings?.openAiKeys) ||
     /localhost|127\.0\.0\.1/i.test(effSettings?.openAiBaseUrl || '')
   );
 
+  if (onProgress) onProgress({ percent: 5, stage: 'translate' });
+  if (effSettings?.ollamaEnabled) {
+    await ensureOllamaRunning(effSettings?.ollamaUrl || 'http://localhost:11434').catch(() => {});
+  }
+
   if (hasAnyKey) {
     try {
-      const out = await translateAndClassifyWithLlm({ items: cues, targetLang, settings: effSettings });
-      return { cues: out, mode: effSettings.provider || 'ai' };
+      const out = await translateAndClassifyWithLlm({
+        items: cues,
+        targetLang,
+        settings: effSettings,
+        onProgress,
+        progressStart: 8,
+        progressEnd: 98,
+      });
+      if (onProgress) onProgress({ percent: 100, stage: 'done' });
+      return { cues: out, mode: effSettings?.ollamaEnabled ? 'ollama' : (effSettings.provider || 'ai') };
     } catch {
-      // Fallback to free Google Translate if LLM model/quota fails
+      if (effSettings?.ollamaEnabled && (pickRandomKey(effSettings?.geminiKeys || effSettings?.geminiApiKey) || pickRandomKey(effSettings?.openAiKeys))) {
+        try {
+          const out = await translateAndClassifyWithLlm({
+            items: cues,
+            targetLang,
+            settings: { ...effSettings, ollamaEnabled: false },
+            onProgress,
+            progressStart: 8,
+            progressEnd: 98,
+          });
+          if (onProgress) onProgress({ percent: 100, stage: 'done' });
+          return { cues: out, mode: effSettings.provider || 'ai' };
+        } catch {}
+      }
     }
   }
 
   const out = [];
-  for (const c of cues) {
+  const total = Math.max(1, cues.length);
+  for (let i = 0; i < cues.length; i++) {
+    const c = cues[i];
     const translated = await freeGoogleTranslate(c.text, targetLang);
     out.push({ ...c, text: translated });
+    if (onProgress) {
+      onProgress({ percent: Math.min(99, Math.round(10 + ((i + 1) / total) * 88)), stage: 'translate' });
+    }
   }
+  if (onProgress) onProgress({ percent: 100, stage: 'done' });
   return { cues: out, mode: 'free' };
 }
 
@@ -320,7 +672,90 @@ function extractAudioMp3(videoPath, outMp3Path) {
   });
 }
 
-async function autoTranscribeVideo({ videoPath, tempDir, settings = {}, apiKey = '', targetLang = 'km' }) {
+function callLocalWhisper({ mp3Path, onProgress }) {
+  return new Promise((resolve, reject) => {
+    const rootDir = path.join(__dirname, '..');
+    const py = resolvePython('whisper', rootDir);
+    const pyCode = [
+      'import json, os, sys',
+      'from faster_whisper import WhisperModel',
+      'mp3 = sys.argv[1]',
+      'threads = min(8, os.cpu_count() or 4)',
+      'try:',
+      '    model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=threads, local_files_only=True)',
+      'except Exception:',
+      '    model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=threads)',
+      'segments, info = model.transcribe(mp3, beam_size=1, vad_filter=True)',
+      'dur = max(1.0, float(getattr(info, "duration", 1.0) or 1.0))',
+      'out = []',
+      'for s in segments:',
+      '    txt = s.text.strip()',
+      '    if txt:',
+      '        out.append({"start": float(s.start), "end": float(s.end), "text": txt})',
+      '        pct = min(99, int((float(s.end) / dur) * 100))',
+      '        print(f"PROGRESS:{pct}", flush=True)',
+      'print(json.dumps(out, ensure_ascii=False), flush=True)',
+    ].join('\n');
+
+    const proc = spawn(py.exe, ['-c', pyCode, mp3Path], {
+      env: { ...py.env, HF_HUB_OFFLINE: '1' },
+      windowsHide: true,
+    });
+    let stdout = '';
+    let stderr = '';
+    proc.stdout.on('data', (d) => {
+      const chunk = d.toString();
+      stdout += chunk;
+      if (onProgress) {
+        const matches = chunk.match(/PROGRESS:(\d+)/g);
+        if (matches && matches.length) {
+          const last = parseInt(matches[matches.length - 1].split(':')[1], 10);
+          if (!Number.isNaN(last)) onProgress(last);
+        }
+      }
+    });
+    proc.stderr.on('data', (d) => { stderr += d.toString(); });
+    proc.on('error', reject);
+    proc.on('close', (code) => {
+      if (code !== 0) {
+        reject(new Error(`Local Whisper failed (${code}): ${stderr.slice(-300)}`));
+        return;
+      }
+      try {
+        const lines = stdout.trim().split(/\r?\n/).filter((l) => l && !l.startsWith('PROGRESS:'));
+        const lastJson = lines[lines.length - 1] || '[]';
+        const segs = JSON.parse(lastJson);
+        resolve(Array.isArray(segs) ? segs : []);
+      } catch (err) {
+        reject(new Error(`Local Whisper parse error: ${err.message}`));
+      }
+    });
+  });
+}
+
+async function formatSegmentsToSrt({ segs, targetLang, effSettings, onProgress }) {
+  const cleanSegs = (segs || [])
+    .map((s) => ({ start: s.start, end: Math.max(s.start + 0.4, s.end), text: String(s.text || '').trim() }))
+    .filter((s) => s.text.length > 0);
+  if (!cleanSegs.length) return '';
+
+  const classified = await translateAndClassifyWithLlm({
+    items: cleanSegs,
+    targetLang,
+    settings: effSettings,
+    onProgress,
+    progressStart: 58,
+    progressEnd: 98,
+  });
+
+  const lines = classified.map((seg, i) => {
+    const tag = ROLE_TO_TAG[seg.role] || '(ប្រុស)';
+    return `${i + 1}\n${fmtSrtTs(seg.start)} --> ${fmtSrtTs(seg.end)}\n${tag} ${seg.text}`;
+  });
+  return lines.join('\n\n') + '\n';
+}
+
+async function autoTranscribeVideo({ videoPath, tempDir, settings = {}, apiKey = '', targetLang = 'km', onProgress = null }) {
   const effSettings = apiKey && !settings.geminiKeys && !settings.openAiKeys
     ? { ...settings, geminiKeys: apiKey }
     : settings;
@@ -328,63 +763,81 @@ async function autoTranscribeVideo({ videoPath, tempDir, settings = {}, apiKey =
   const oKey = pickRandomKey(effSettings?.openAiKeys);
   const isGroq = (oKey && (/groq\.com/i.test(effSettings?.openAiBaseUrl || '') || oKey.startsWith('gsk_'))) || gKey.startsWith('gsk_');
   const activeKey = effSettings?.provider === 'openai' ? (oKey || gKey) : (gKey || oKey);
-  if (!activeKey) {
-    throw new Error('MISSING_API_KEY');
-  }
+  const useOfflineFirst = Boolean(effSettings?.ollamaEnabled);
+
   const mp3Path = path.join(tempDir, `transcribe_${Date.now()}.mp3`);
   try {
+    if (onProgress) onProgress({ percent: 5, stage: 'audio' });
     await extractAudioMp3(videoPath, mp3Path);
+    if (onProgress) onProgress({ percent: 12, stage: 'transcribe' });
 
-    if (isGroq || activeKey.startsWith('gsk_')) {
-      const whisperRes = await callGroqWhisper({ apiKey: activeKey, mp3Path });
-      let segs = Array.isArray(whisperRes?.segments) ? whisperRes.segments : [];
-      if (!segs.length && whisperRes?.text) {
-        segs = [{ start: 0, end: 5, text: whisperRes.text }];
+    if (useOfflineFirst || !activeKey) {
+      if (useOfflineFirst) {
+        await ensureOllamaRunning(effSettings?.ollamaUrl || 'http://localhost:11434').catch(() => {});
       }
-      const cleanSegs = segs
-        .map((s) => ({ start: s.start, end: Math.max(s.start + 0.4, s.end), text: String(s.text || '').trim() }))
-        .filter((s) => s.text.length > 0);
-      if (!cleanSegs.length) {
-        return '';
-      }
-
-      let classified = cleanSegs;
-      try {
-        classified = await translateAndClassifyWithLlm({ items: cleanSegs, targetLang, settings: effSettings });
-      } catch {
-        const tl = targetLang === 'en' ? 'en' : targetLang === 'zh' ? 'zh' : 'km';
-        classified = [];
-        for (const s of cleanSegs) {
-          classified.push({ ...s, role: 'male', text: await freeGoogleTranslate(s.text, tl) });
-        }
-      }
-
-      const lines = classified.map((seg, i) => {
-        const tag = ROLE_TO_TAG[seg.role] || '(ប្រុស)';
-        return `${i + 1}\n${fmtSrtTs(seg.start)} --> ${fmtSrtTs(seg.end)}\n${tag} ${seg.text}`;
+      const localSegs = await callLocalWhisper({
+        mp3Path,
+        onProgress: (wpct) => {
+          if (onProgress) onProgress({ percent: Math.min(55, Math.round(12 + (wpct / 100) * 43)), stage: 'transcribe' });
+        },
       });
-      return lines.join('\n\n') + '\n';
+      if (onProgress) onProgress({ percent: 58, stage: 'translate' });
+      const res = await formatSegmentsToSrt({ segs: localSegs, targetLang, effSettings, onProgress });
+      if (onProgress) onProgress({ percent: 100, stage: 'done' });
+      return res;
     }
 
-    const audioBase64 = fs.readFileSync(mp3Path).toString('base64');
-    const langHint =
-      targetLang === 'km'
-        ? 'Translate all spoken dialogue directly into natural spoken Khmer (Cambodian) and include speaker gender tag like (ប្រុស) or (ស្រី) at the start of each line if clear.'
-        : targetLang === 'zh'
-          ? 'Transcribe or translate all spoken dialogue accurately into Simplified Chinese.'
-          : 'Transcribe all spoken dialogue accurately into English and include speaker gender tag like (Male) or (Female) at the start of each line if clear.';
-    const sysPrompt = 'You are an expert video subtitle & dubbing transcriber. Output ONLY valid raw SRT subtitle format.';
-    const userPrompt =
-      `Listen to this audio and output valid SRT subtitles with accurate HH:MM:SS,mmm --> HH:MM:SS,mmm timestamps.\n` +
-      `${langHint}\nOutput ONLY raw SRT content without markdown code fences.`;
-    const raw = await callGemini({
-      apiKey: gKey || activeKey,
-      model: effSettings?.geminiModel || 'auto',
-      systemPrompt: sysPrompt,
-      userPrompt,
-      audioBase64,
-    });
-    return stripCodeFences(raw);
+    try {
+      if (isGroq || activeKey.startsWith('gsk_')) {
+        if (onProgress) onProgress({ percent: 30, stage: 'transcribe' });
+        const whisperRes = await callGroqWhisper({ apiKey: activeKey, mp3Path });
+        let segs = Array.isArray(whisperRes?.segments) ? whisperRes.segments : [];
+        if (!segs.length && whisperRes?.text) {
+          segs = [{ start: 0, end: 5, text: whisperRes.text }];
+        }
+        if (onProgress) onProgress({ percent: 58, stage: 'translate' });
+        const res = await formatSegmentsToSrt({ segs, targetLang, effSettings, onProgress });
+        if (onProgress) onProgress({ percent: 100, stage: 'done' });
+        return res;
+      }
+
+      if (onProgress) onProgress({ percent: 35, stage: 'transcribe' });
+      const audioBase64 = fs.readFileSync(mp3Path).toString('base64');
+      const langHint =
+        targetLang === 'km'
+          ? 'Translate all spoken dialogue directly into natural spoken Khmer (Cambodian) and include speaker gender tag like (ប្រុស) or (ស្រី) at the start of each line if clear.'
+          : targetLang === 'zh'
+            ? 'Transcribe or translate all spoken dialogue accurately into Simplified Chinese.'
+            : 'Transcribe all spoken dialogue accurately into English and include speaker gender tag like (Male) or (Female) at the start of each line if clear.';
+      const sysPrompt = 'You are an expert video subtitle & dubbing transcriber. Output ONLY valid raw SRT subtitle format.';
+      const userPrompt =
+        `Listen to this audio and output valid SRT subtitles with accurate HH:MM:SS,mmm --> HH:MM:SS,mmm timestamps.\n` +
+        `${langHint}\nOutput ONLY raw SRT content without markdown code fences.`;
+      const raw = await callGemini({
+        apiKey: gKey || activeKey,
+        model: effSettings?.geminiModel || 'auto',
+        systemPrompt: sysPrompt,
+        userPrompt,
+        audioBase64,
+      });
+      if (onProgress) onProgress({ percent: 100, stage: 'done' });
+      return stripCodeFences(raw);
+    } catch (cloudErr) {
+      // If offline / DNS error (e.g. ENOTFOUND api.groq.com), automatically fall back to local Whisper!
+      if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|network|timeout/i.test(cloudErr?.message || '')) {
+        const localSegs = await callLocalWhisper({
+          mp3Path,
+          onProgress: (wpct) => {
+            if (onProgress) onProgress({ percent: Math.min(55, Math.round(12 + (wpct / 100) * 43)), stage: 'transcribe' });
+          },
+        });
+        if (onProgress) onProgress({ percent: 58, stage: 'translate' });
+        const res = await formatSegmentsToSrt({ segs: localSegs, targetLang, effSettings, onProgress });
+        if (onProgress) onProgress({ percent: 100, stage: 'done' });
+        return res;
+      }
+      throw cloudErr;
+    }
   } finally {
     try {
       fs.rmSync(mp3Path, { force: true });
@@ -463,6 +916,22 @@ async function checkAiPool(settings = {}, { runLiveTest = false } = {}) {
     });
   }
 
+  if (settings?.ollamaEnabled) {
+    let res = { ok: true, latencyMs: 0, models: [] };
+    if (runLiveTest) {
+      res = await checkOllamaStatus(settings?.ollamaUrl || 'http://localhost:11434');
+    }
+    nodes.push({
+      id: 'ollama_local',
+      label: `Ollama (${settings?.ollamaModel || 'qwen2.5:3b'})`,
+      kind: 'OLLAMA',
+      ok: res.ok,
+      statusText: res.ok ? (runLiveTest ? `${res.latencyMs}ms` : 'Offline Ready') : 'Offline Down',
+      latencyMs: res.latencyMs,
+      error: res.error || '',
+    });
+  }
+
   return nodes;
 }
 
@@ -470,5 +939,8 @@ module.exports = {
   autoTranslateCues,
   autoTranscribeVideo,
   checkAiPool,
+  checkOllamaStatus,
+  ensureOllamaRunning,
+  setupOllamaOneClick,
 };
 

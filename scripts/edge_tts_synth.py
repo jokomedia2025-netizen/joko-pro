@@ -4,7 +4,10 @@ import json
 import os
 import random
 import re
+import socket
+import subprocess
 import sys
+import tempfile
 import threading
 import edge_tts
 
@@ -26,6 +29,80 @@ STRICT_KEEP_CJK_RE = re.compile(r"[^\u1780-\u17ff\u4e00-\u9fffA-Za-z0-9\s]")
 
 MAX_CONCURRENCY = 5
 
+_MMS_LOCK = threading.Lock()
+_MMS_INFER_LOCK = threading.Lock()
+_MMS_MODEL = None
+_MMS_TOKENIZER = None
+_OFFLINE_DETECTED = False
+
+
+def _get_mms_khm():
+    global _MMS_MODEL, _MMS_TOKENIZER
+    with _MMS_LOCK:
+        if _MMS_MODEL is None or _MMS_TOKENIZER is None:
+            import torch
+            from transformers import AutoTokenizer, VitsModel
+            torch.set_num_threads(2)
+            os.environ.setdefault("HF_HUB_OFFLINE", "1")
+            try:
+                _MMS_TOKENIZER = AutoTokenizer.from_pretrained("facebook/mms-tts-khm", local_files_only=True)
+                _MMS_MODEL = VitsModel.from_pretrained("facebook/mms-tts-khm", local_files_only=True)
+            except Exception:
+                _MMS_TOKENIZER = AutoTokenizer.from_pretrained("facebook/mms-tts-khm")
+                _MMS_MODEL = VitsModel.from_pretrained("facebook/mms-tts-khm")
+            _MMS_MODEL.eval()
+        return _MMS_MODEL, _MMS_TOKENIZER
+
+
+def _synth_offline_mms_sync(text: str, voice: str, rate: str, pitch: str, out_path: str) -> bool:
+    import numpy as np
+    import soundfile as sf
+    import torch
+
+    model, tokenizer = _get_mms_khm()
+    inputs = tokenizer(text, return_tensors="pt")
+    with _MMS_INFER_LOCK:
+        with torch.inference_mode():
+            waveform = model(**inputs).waveform[0].cpu().numpy().astype(np.float32)
+
+    sr = int(getattr(model.config, "sampling_rate", 16000) or 16000)
+    v_low = str(voice or "").lower()
+    pitch_factor = 0.90 if "piseth" in v_low or "guy" in v_low or "yunxi" in v_low else 1.07
+    rate_mult = 1.0
+    m_rate = re.match(r"([+-]?\d+)%", str(rate or "+0%").strip())
+    if m_rate:
+        rate_mult = max(0.6, min(1.8, 1.0 + int(m_rate.group(1)) / 100.0))
+
+    # Fast pure-NumPy pitch & tempo resample (~2ms, zero CPU spike)
+    eff_speed = pitch_factor * rate_mult
+    if abs(eff_speed - 1.0) > 0.02 and len(waveform) > 16:
+        new_len = max(16, int(len(waveform) / eff_speed))
+        x_old = np.linspace(0.0, 1.0, num=len(waveform), dtype=np.float32)
+        x_new = np.linspace(0.0, 1.0, num=new_len, dtype=np.float32)
+        waveform = np.interp(x_new, x_old, waveform).astype(np.float32)
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    tmp_wav = out_path + ".tmp_mms.wav"
+    try:
+        sf.write(tmp_wav, waveform, sr)
+        cflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        proc = subprocess.run(
+            ["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", tmp_wav, "-c:a", "libmp3lame", "-q:a", "6", out_path],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            creationflags=cflags,
+        )
+        if proc.returncode == 0 and os.path.exists(out_path) and os.path.getsize(out_path) > 200:
+            return True
+        sf.write(out_path, waveform, sr)
+        return os.path.exists(out_path) and os.path.getsize(out_path) > 200
+    finally:
+        try:
+            if os.path.exists(tmp_wav):
+                os.remove(tmp_wav)
+        except Exception:
+            pass
+
 
 def sanitize_tts_text(text: str, strict: bool = False, allow_cjk: bool = False) -> str:
     clean = str(text or "").encode("utf-8", errors="ignore").decode("utf-8", errors="ignore")
@@ -36,18 +113,30 @@ def sanitize_tts_text(text: str, strict: bool = False, allow_cjk: bool = False) 
     return re.sub(r"\s+", " ", clean).strip()
 
 
-async def synth_one(text: str, voice: str, rate: str, out_path: str, pitch: str = "+0Hz", retries: int = 6):
+async def synth_one(text: str, voice: str, rate: str, out_path: str, pitch: str = "+0Hz", retries: int = 4):
+    global _OFFLINE_DETECTED
     allow_cjk = str(voice or "").lower().startswith("zh-")
     pronounce_re = PRONOUNCEABLE_CJK_RE if allow_cjk else PRONOUNCEABLE_KH_RE
     clean_text = sanitize_tts_text(text, strict=False, allow_cjk=allow_cjk)
     if not clean_text or not pronounce_re.search(clean_text):
         return False
 
+    force_offline = os.environ.get("JOKO_OFFLINE") == "1"
+    if force_offline:
+        _OFFLINE_DETECTED = True
+
+    if force_offline or _OFFLINE_DETECTED:
+        if _MMS_MODEL is None:
+            _get_mms_khm()
+        ok = await asyncio.to_thread(_synth_offline_mms_sync, clean_text, voice, rate, pitch, out_path)
+        if ok:
+            return True
+
     strict_text = sanitize_tts_text(text, strict=True, allow_cjk=allow_cjk)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     last_err = None
     no_audio_only = True
-    backoffs = (0.35, 0.8, 1.4, 2.2, 3.0, 4.0)
+    backoffs = (0.35, 0.8, 1.5, 2.5)
 
     for attempt in range(retries):
         use_rate = rate if attempt < 2 else "+0%"
@@ -57,16 +146,30 @@ async def synth_one(text: str, voice: str, rate: str, out_path: str, pitch: str 
             return False
         try:
             comm = edge_tts.Communicate(text=use_text, voice=voice, rate=use_rate, pitch=use_pitch)
-            await comm.save(out_path)
+            await asyncio.wait_for(comm.save(out_path), timeout=20.0)
             if os.path.exists(out_path) and os.path.getsize(out_path) > 200:
                 return True
             last_err = RuntimeError("Empty audio output from Edge-TTS")
         except Exception as exc:
             last_err = exc
-            if "No audio was received" not in str(exc) and "NoAudioReceived" not in type(exc).__name__:
+            err_s = str(exc)
+            if "No audio was received" not in err_s and "NoAudioReceived" not in type(exc).__name__:
                 no_audio_only = False
+            if any(k in err_s for k in ("Cannot connect", "getaddrinfo", "NameResolutionError", "ClientConnectorError", "Network is unreachable")):
+                _OFFLINE_DETECTED = True
+                break
         delay = backoffs[min(attempt, len(backoffs) - 1)] + random.uniform(0.05, 0.25)
         await asyncio.sleep(delay)
+
+    # Offline fallback: Meta MMS-TTS Khmer (load on main thread first to avoid Windows thread-import deadlock)
+    try:
+        if _MMS_MODEL is None:
+            _get_mms_khm()
+        ok = await asyncio.to_thread(_synth_offline_mms_sync, clean_text, voice, rate, pitch, out_path)
+        if ok:
+            return True
+    except Exception:
+        pass
 
     if no_audio_only:
         return False
@@ -80,7 +183,10 @@ async def run_worker():
     write_lock = asyncio.Lock()
 
     def stdin_reader():
-        for raw_bytes in sys.stdin.buffer:
+        while True:
+            raw_bytes = sys.stdin.buffer.readline()
+            if not raw_bytes:
+                break
             line = raw_bytes.decode("utf-8", errors="replace").strip()
             if line:
                 loop.call_soon_threadsafe(queue.put_nowait, line)
@@ -144,6 +250,11 @@ def main():
     args = parser.parse_args()
 
     if args.worker:
+        if os.environ.get("JOKO_OFFLINE") == "1":
+            try:
+                _get_mms_khm()
+            except Exception:
+                pass
         asyncio.run(run_worker())
     else:
         if not args.text or not args.out:

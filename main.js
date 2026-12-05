@@ -7,7 +7,7 @@ const { probeVideo, splitVideoIntoChunks, mergeVideos } = require('./src/media')
 const { runDubbingPipeline, synthesizeSingleCue, shutdownTtsWorker } = require('./src/dubbing');
 const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
-const { autoTranslateCues, autoTranscribeVideo, checkAiPool } = require('./src/auto_ai');
+const { autoTranslateCues, autoTranscribeVideo, checkAiPool, checkOllamaStatus, ensureOllamaRunning, setupOllamaOneClick } = require('./src/auto_ai');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -395,6 +395,9 @@ function registerIpc() {
     openAiBaseUrl: 'https://api.groq.com/openai/v1',
     openAiModel: 'auto',
     openAiKeys: '',
+    ollamaEnabled: false,
+    ollamaUrl: 'http://localhost:11434',
+    ollamaModel: 'gemma2:2b',
     voiceRateOffset: 0,
     voicePitchOffset: 0,
     clickSound: true,
@@ -432,20 +435,33 @@ function registerIpc() {
       ...(settings || {}),
     };
     fs.writeFileSync(AI_SETTINGS_PATH, JSON.stringify(next, null, 2), 'utf8');
+    process.env.JOKO_OFFLINE = next.ollamaEnabled ? '1' : '0';
+    if (Boolean(prev.ollamaEnabled) !== Boolean(next.ollamaEnabled)) {
+      shutdownTtsWorker();
+    }
     return next;
   });
 
-  ipcMain.handle('ai:autoTranslate', async (_evt, { cues, targetLang }) => {
+  ipcMain.handle('ai:autoTranslate', async (event, { cues, targetLang }) => {
     try {
       const settings = readAiSettings();
-      const res = await autoTranslateCues({ cues, targetLang: targetLang || 'km', settings });
+      const res = await autoTranslateCues({
+        cues,
+        targetLang: targetLang || 'km',
+        settings,
+        onProgress: (p) => {
+          try {
+            event.sender.send('ai:progress', { task: 'trans', ...(p || {}) });
+          } catch {}
+        },
+      });
       return { ok: true, ...res };
     } catch (err) {
       return { ok: false, error: err.message };
     }
   });
 
-  ipcMain.handle('ai:autoSrt', async (_evt, { videoPath, targetLang }) => {
+  ipcMain.handle('ai:autoSrt', async (event, { videoPath, targetLang }) => {
     try {
       const settings = readAiSettings();
       const srtText = await autoTranscribeVideo({
@@ -453,6 +469,11 @@ function registerIpc() {
         tempDir: TEMP_DIR,
         settings,
         targetLang: targetLang || 'km',
+        onProgress: (p) => {
+          try {
+            event.sender.send('ai:progress', { task: 'srt', ...(p || {}) });
+          } catch {}
+        },
       });
       return { ok: true, srtText };
     } catch (err) {
@@ -470,8 +491,42 @@ function registerIpc() {
     }
   });
 
+  ipcMain.handle('ai:checkOllama', async (_evt, { url, autoStart = true } = {}) => {
+    try {
+      const settings = readAiSettings();
+      const targetUrl = url || settings.ollamaUrl || 'http://localhost:11434';
+      return autoStart ? await ensureOllamaRunning(targetUrl) : await checkOllamaStatus(targetUrl);
+    } catch (err) {
+      return { ok: false, installed: false, models: [], error: err.message };
+    }
+  });
+
+  ipcMain.handle('ai:setupOllama', async (event, { model } = {}) => {
+    try {
+      const settings = readAiSettings();
+      const targetModel = model || settings.ollamaModel || 'qwen2.5:3b';
+      const res = await setupOllamaOneClick({
+        ollamaUrl: settings.ollamaUrl || 'http://localhost:11434',
+        model: targetModel,
+        onProgress: (msg) => {
+          try {
+            event.sender.send('ollama:progress', { message: msg });
+          } catch {}
+        },
+      });
+      const next = { ...settings, ollamaEnabled: true, ollamaModel: res.model || targetModel };
+      fs.mkdirSync(TEMP_DIR, { recursive: true });
+      fs.writeFileSync(AI_SETTINGS_PATH, JSON.stringify(next, null, 2), 'utf8');
+      return { ok: true, ...res, settings: next };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
   ipcMain.handle('dub:synthCue', async (_evt, payload) => {
     try {
+      const settings = readAiSettings();
+      process.env.JOKO_OFFLINE = settings.ollamaEnabled ? '1' : '0';
       const result = await synthesizeSingleCue({
         ...(payload || {}),
         rootDir: ROOT_DIR,
@@ -483,6 +538,8 @@ function registerIpc() {
   });
 
   ipcMain.handle('dub:start', async (event, { id, videoPath, videoLabel, keepBgm, bgmVolume, srtText: customSrtText, videoEditor, ttsLang }) => {
+    const settings = readAiSettings();
+    process.env.JOKO_OFFLINE = settings.ollamaEnabled ? '1' : '0';
     const srtText = (customSrtText && String(customSrtText).trim()) ? String(customSrtText) : clipboard.readText();
     if (!srtText || !srtText.trim()) {
       return { ok: false, code: 'EMPTY_CLIPBOARD' };

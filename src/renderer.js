@@ -2228,6 +2228,9 @@
     openAiBaseUrl: 'https://api.groq.com/openai/v1',
     openAiModel: 'auto',
     openAiKeys: '',
+    ollamaEnabled: false,
+    ollamaUrl: 'http://localhost:11434',
+    ollamaModel: 'gemma2:2b',
     voiceRateOffset: 0,
     voicePitchOffset: 0,
     appFont: 'Kantumruy Pro',
@@ -2427,6 +2430,7 @@
       renderSettingsVoiceList();
       syncSettingsUi();
       renderSrtTable();
+      if (typeof updateOllamaPill === 'function') updateOllamaPill();
     }
   }).catch(() => {});
 
@@ -2563,6 +2567,19 @@
     });
   }
 
+  let activeAiTask = '';
+  if (api.onAiProgress) {
+    api.onAiProgress((data) => {
+      if (!data) return;
+      const pct = Math.max(0, Math.min(100, Number(data.percent) || 0));
+      if (data.task === 'srt' && activeAiTask === 'srt' && btnAutoSrt) {
+        btnAutoSrt.textContent = `${pct}%`;
+      } else if (data.task === 'trans' && activeAiTask === 'trans' && btnAutoTranslate) {
+        btnAutoTranslate.textContent = `${pct}%`;
+      }
+    });
+  }
+
   if (btnAutoSrt) {
     btnAutoSrt.addEventListener('click', async () => {
       const sel = getSelectedVideoItem();
@@ -2571,8 +2588,9 @@
         return;
       }
       const origLabel = btnAutoSrt.textContent;
+      activeAiTask = 'srt';
       btnAutoSrt.disabled = true;
-      btnAutoSrt.textContent = '...';
+      btnAutoSrt.textContent = '0%';
       try {
         const lang = (autoAiTargetLang && autoAiTargetLang.value) || 'km';
         const res = await api.autoSrt({ videoPath: sel.path, targetLang: lang });
@@ -2592,6 +2610,7 @@
           showToast(t('autoSrtFailToast'), 'warning', 3200);
         }
       } finally {
+        activeAiTask = '';
         btnAutoSrt.disabled = false;
         btnAutoSrt.textContent = origLabel;
       }
@@ -2605,8 +2624,9 @@
         return;
       }
       const origLabel = btnAutoTranslate.textContent;
+      activeAiTask = 'trans';
       btnAutoTranslate.disabled = true;
-      btnAutoTranslate.textContent = '...';
+      btnAutoTranslate.textContent = '0%';
       try {
         const lang = (autoAiTargetLang && autoAiTargetLang.value) || 'km';
         const res = await api.autoTranslate({
@@ -2628,6 +2648,7 @@
         renderSrtTable();
         showToast(t('autoTransOkToast'), 'success', 3000);
       } finally {
+        activeAiTask = '';
         btnAutoTranslate.disabled = false;
         btnAutoTranslate.textContent = origLabel;
       }
@@ -2766,6 +2787,134 @@
       showToast(`Routing: ${btn.textContent}`, 'info', 1800);
     });
   });
+
+  // ================= OLLAMA OFFLINE AI (ZERO-CONFIG 1-CLICK) =================
+  const btnOllamaPill = document.getElementById('btnOllamaPill');
+  const ollamaPillText = document.getElementById('ollamaPillText');
+  const ollamaModal = document.getElementById('ollamaModal');
+  const btnCloseOllamaModal = document.getElementById('btnCloseOllamaModal');
+  const btnCancelOllamaModal = document.getElementById('btnCancelOllamaModal');
+  const ollamaEnabledToggle = document.getElementById('ollamaEnabledToggle');
+  const ollamaModelSelect = document.getElementById('ollamaModelSelect');
+  const ollamaConnBadge = document.getElementById('ollamaConnBadge');
+  const ollamaSetupBox = document.getElementById('ollamaSetupBox');
+  const ollamaSetupStatus = document.getElementById('ollamaSetupStatus');
+  const btnOneClickOllamaSetup = document.getElementById('btnOneClickOllamaSetup');
+
+  function updateOllamaPill() {
+    if (!btnOllamaPill || !ollamaPillText) return;
+    const on = Boolean(appSettings.ollamaEnabled);
+    btnOllamaPill.classList.toggle('active', on);
+    ollamaPillText.textContent = on ? 'បិទបើកគ្មានអ៊ីនធឺណិត: ON' : 'បិទបើកគ្មានអ៊ីនធឺណិត: OFF';
+  }
+
+  async function autoConnectOllama() {
+    if (ollamaConnBadge) {
+      ollamaConnBadge.className = 'ollama-conn-badge';
+      ollamaConnBadge.textContent = 'កំពុងភ្ជាប់ស្វ័យប្រវត្តិ...';
+    }
+    const res = await api.checkOllama({ url: 'http://localhost:11434', autoStart: true });
+    const detected = Array.isArray(res?.models) ? res.models : [];
+    const options = detected.length ? detected : ['qwen2.5:3b', 'qwen2.5:7b'];
+    if (ollamaModelSelect) {
+      if (detected.length && !detected.includes(appSettings.ollamaModel)) {
+        appSettings.ollamaModel = detected[0];
+        await api.saveAiSettings(appSettings);
+        updateOllamaPill();
+      }
+      const curModel = appSettings.ollamaModel || options[0];
+      ollamaModelSelect.innerHTML = '';
+      Array.from(new Set([curModel, ...options])).forEach((m) => {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = m;
+        if (m === curModel) opt.selected = true;
+        ollamaModelSelect.appendChild(opt);
+      });
+    }
+    const needsSetup = !res?.ok || detected.length === 0;
+    if (ollamaSetupBox) ollamaSetupBox.classList.toggle('hidden', !needsSetup);
+    if (ollamaConnBadge) {
+      if (res?.ok && detected.length > 0) {
+        ollamaConnBadge.className = 'ollama-conn-badge ok';
+        ollamaConnBadge.textContent = `រួចរាល់ · ${detected.length} Model`;
+      } else if (res?.ok) {
+        ollamaConnBadge.className = 'ollama-conn-badge err';
+        ollamaConnBadge.textContent = 'ភ្ជាប់បាន តែអត់ទាន់មាន Model';
+      } else {
+        ollamaConnBadge.className = 'ollama-conn-badge err';
+        ollamaConnBadge.textContent = 'មិនទាន់ដំឡើង Ollama';
+      }
+    }
+  }
+
+  if (ollamaEnabledToggle) {
+    ollamaEnabledToggle.addEventListener('change', async () => {
+      appSettings.ollamaEnabled = Boolean(ollamaEnabledToggle.checked);
+      appSettings.ollamaUrl = 'http://localhost:11434';
+      await api.saveAiSettings(appSettings);
+      updateOllamaPill();
+      if (appSettings.ollamaEnabled) {
+        await autoConnectOllama();
+        showToast(`បានបើក Ollama Offline AI (${appSettings.ollamaModel})`, 'success', 2200);
+      } else {
+        showToast('បានបិទ Ollama Offline AI', 'info', 1800);
+      }
+    });
+  }
+
+  if (ollamaModelSelect) {
+    ollamaModelSelect.addEventListener('change', async () => {
+      appSettings.ollamaModel = ollamaModelSelect.value || 'qwen2.5:3b';
+      await api.saveAiSettings(appSettings);
+      updateOllamaPill();
+      showToast(`បានជ្រើសរើស Model: ${appSettings.ollamaModel}`, 'success', 1800);
+    });
+  }
+
+  if (api.onOllamaProgress) {
+    api.onOllamaProgress((data) => {
+      if (ollamaSetupStatus && data?.message) {
+        ollamaSetupStatus.textContent = `⏳ ${data.message}`;
+      }
+    });
+  }
+
+  if (btnOneClickOllamaSetup) {
+    btnOneClickOllamaSetup.addEventListener('click', async () => {
+      btnOneClickOllamaSetup.disabled = true;
+      btnOneClickOllamaSetup.textContent = '⏳ កំពុងដំឡើង & ភ្ជាប់ស្វ័យប្រវត្តិ...';
+      try {
+        const res = await api.setupOllama({ model: appSettings.ollamaModel || 'qwen2.5:3b' });
+        if (res?.ok) {
+          appSettings = { ...appSettings, ...(res.settings || {}), ollamaEnabled: true };
+          if (ollamaEnabledToggle) ollamaEnabledToggle.checked = true;
+          updateOllamaPill();
+          await autoConnectOllama();
+          showToast('ដំឡើង & ភ្ជាប់ Ollama ជោគជ័យ ១០០%!', 'success', 3000);
+        } else {
+          showToast(`មិនអាចដំឡើងបានទេ: ${res?.error || 'Unknown error'}`, 'error', 3600);
+        }
+      } finally {
+        btnOneClickOllamaSetup.disabled = false;
+        btnOneClickOllamaSetup.textContent = '🚀 ដំឡើង & ភ្ជាប់ស្វ័យប្រវត្តិ (1-Click Setup)';
+      }
+    });
+  }
+
+  if (btnOllamaPill && ollamaModal) {
+    btnOllamaPill.addEventListener('click', () => {
+      if (ollamaEnabledToggle) ollamaEnabledToggle.checked = Boolean(appSettings.ollamaEnabled);
+      ollamaModal.classList.remove('hidden');
+      autoConnectOllama();
+    });
+  }
+
+  const closeOllamaModal = () => ollamaModal && ollamaModal.classList.add('hidden');
+  if (btnCloseOllamaModal) btnCloseOllamaModal.addEventListener('click', closeOllamaModal);
+  if (btnCancelOllamaModal) btnCancelOllamaModal.addEventListener('click', closeOllamaModal);
+
+  updateOllamaPill();
 
   // ================= VERSION & SILENT AUTO-UPDATER =================
   const versionBadge = document.getElementById('versionBadge');
