@@ -1,8 +1,9 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const http = require('http');
 const https = require('https');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const ffmpegPath = require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked');
 const { resolvePython } = require('./python');
 
@@ -363,17 +364,79 @@ function isOllamaInstalled() {
   return candidates.some((p) => fs.existsSync(p));
 }
 
+function getHfHubCacheDir() {
+  if (process.env.HF_HUB_CACHE) return process.env.HF_HUB_CACHE;
+  if (process.env.HF_HOME) return path.join(process.env.HF_HOME, 'hub');
+  return path.join(os.homedir(), '.cache', 'huggingface', 'hub');
+}
+
+function hasHfModelCached(repoId) {
+  try {
+    const folder = `models--${String(repoId).replace(/\//g, '--')}`;
+    const snapDir = path.join(getHfHubCacheDir(), folder, 'snapshots');
+    if (!fs.existsSync(snapDir)) return false;
+    return fs.readdirSync(snapDir).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function findPythonExeForSetup() {
+  for (const cand of ['python', 'py']) {
+    try {
+      const args = cand === 'py' ? ['-3', '--version'] : ['--version'];
+      execFileSync(cand, args, { windowsHide: true, timeout: 4000, stdio: 'ignore' });
+      return cand === 'py' ? { exe: 'py', prefixArgs: ['-3'] } : { exe: 'python', prefixArgs: [] };
+    } catch {}
+  }
+  const portable = path.join(__dirname, '..', 'runtime', 'python', 'python.exe');
+  if (fs.existsSync(portable)) return { exe: portable, prefixArgs: [] };
+  return null;
+}
+
+function checkOfflineAiStatus() {
+  const whisperModel = hasHfModelCached('Systran/faster-whisper-base');
+  const nllbModel = hasHfModelCached('JustFrederik/nllb-200-distilled-600M-ct2-int8');
+  const ttsModel = hasHfModelCached('facebook/mms-tts-khm');
+  let pkgsOk = false;
+  const pyInfo = findPythonExeForSetup();
+  if (pyInfo) {
+    try {
+      const checkCode = 'import importlib.util; mods=["faster_whisper","ctranslate2","sentencepiece","huggingface_hub","transformers","torch","soundfile","scipy"]; print("ALL_OK" if all(importlib.util.find_spec(m) for m in mods) else "MISSING")';
+      const out = execFileSync(pyInfo.exe, [...pyInfo.prefixArgs, '-c', checkCode], {
+        windowsHide: true,
+        encoding: 'utf8',
+        timeout: 6000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      pkgsOk = out.trim().includes('ALL_OK');
+    } catch {
+      pkgsOk = false;
+    }
+  }
+  const offlineReady = Boolean(pkgsOk && whisperModel && nllbModel && ttsModel);
+  return {
+    offlineReady,
+    pkgsOk,
+    whisperModel,
+    nllbModel,
+    ttsModel,
+    hasPython: Boolean(pyInfo),
+  };
+}
+
 async function checkOllamaStatus(ollamaUrl = 'http://localhost:11434') {
   const base = String(ollamaUrl || 'http://localhost:11434').replace(/\/+$/, '');
   const t0 = Date.now();
+  const offline = checkOfflineAiStatus();
   try {
     const res = await httpsRequestJson(`${base}/api/tags`, { method: 'GET', timeoutMs: 2500 });
     const models = Array.isArray(res?.models)
       ? res.models.map((m) => m.name || m.model).filter(Boolean)
       : [];
-    return { ok: true, installed: true, url: base, models, latencyMs: Date.now() - t0 };
+    return { ok: true, installed: true, url: base, models, ...offline, latencyMs: Date.now() - t0 };
   } catch (err) {
-    return { ok: false, installed: isOllamaInstalled(), url: base, models: [], latencyMs: Date.now() - t0, error: err.message };
+    return { ok: false, installed: isOllamaInstalled(), url: base, models: [], ...offline, latencyMs: Date.now() - t0, error: err.message };
   }
 }
 
@@ -420,32 +483,75 @@ function runCommandAsync(cmd, args, { onLine } = {}) {
   });
 }
 
-async function setupOllamaOneClick({ ollamaUrl = 'http://localhost:11434', model = 'qwen2.5:3b', onProgress } = {}) {
-  let status = await ensureOllamaRunning(ollamaUrl);
-  if (!status.installed) {
-    if (onProgress) onProgress('កំពុងដំឡើង Ollama ដោយស្វ័យប្រវត្តិ...');
+async function setupOfflineAiOneClick({ onProgress } = {}) {
+  let pyInfo = findPythonExeForSetup();
+  if (!pyInfo) {
+    if (onProgress) onProgress('កំពុងដំឡើង Python 3.10 ដោយស្វ័យប្រវត្តិ...');
     await runCommandAsync('winget', [
-      'install', '-e', '--id', 'Ollama.Ollama',
+      'install', '-e', '--id', 'Python.Python.3.10',
       '--silent', '--accept-package-agreements', '--accept-source-agreements',
-    ]);
-    status = await ensureOllamaRunning(ollamaUrl);
+    ]).catch(() => {});
+    pyInfo = findPythonExeForSetup();
   }
-  if (!status.ok) {
-    throw new Error('មិនអាចបើក Ollama Server បានទេ');
+  if (!pyInfo) {
+    throw new Error('រកមិនឃើញ Python ក្នុងម៉ាស៊ីនទេ (សូមដំឡើង Python 3.10+)');
   }
-  const targetModel = model || 'qwen2.5:3b';
-  const hasModel = status.models.some((m) => m === targetModel || m.startsWith(`${targetModel}:`));
-  if (!hasModel) {
-    if (onProgress) onProgress(`កំពុងទាញយក Model ${targetModel}...`);
-    await runCommandAsync(findOllamaExe(), ['pull', targetModel], {
+
+  const st = checkOfflineAiStatus();
+  if (!st.pkgsOk) {
+    if (onProgress) onProgress('1/4 កំពុងដំឡើង Python AI libraries...');
+    const pkgs = [
+      'faster-whisper',
+      'ctranslate2',
+      'sentencepiece',
+      'huggingface_hub',
+      'transformers',
+      'torch',
+      'soundfile',
+      'scipy',
+      'edge-tts',
+    ];
+    await runCommandAsync(pyInfo.exe, [...pyInfo.prefixArgs, '-m', 'pip', 'install', '--upgrade', ...pkgs], {
       onLine: (txt) => {
-        const clean = String(txt || '').replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim();
-        if (clean && onProgress) onProgress(clean.split(/\r?\n/).pop().slice(0, 70));
+        const clean = String(txt || '').trim().split(/\r?\n/).pop() || '';
+        if (clean && onProgress) onProgress(`1/4 ${clean.slice(0, 68)}`);
       },
     });
-    status = await checkOllamaStatus(ollamaUrl);
   }
-  return { ok: true, model: status.models[0] || targetModel, models: status.models };
+
+  const modelsToFetch = [
+    { repo: 'Systran/faster-whisper-base', label: '2/4 កំពុងទាញយក Whisper Base (Auto SRT)...', cached: st.whisperModel },
+    { repo: 'JustFrederik/nllb-200-distilled-600M-ct2-int8', label: '3/4 កំពុងទាញយក NLLB Khmer (Auto Trans)...', cached: st.nllbModel },
+    { repo: 'facebook/mms-tts-khm', label: '4/4 កំពុងទាញយក Khmer Voice (MMS-TTS)...', cached: st.ttsModel },
+  ];
+
+  for (const m of modelsToFetch) {
+    if (m.cached) continue;
+    if (onProgress) onProgress(m.label);
+    const dlCode = `from huggingface_hub import snapshot_download; snapshot_download("${m.repo}")`;
+    await runCommandAsync(pyInfo.exe, [...pyInfo.prefixArgs, '-c', dlCode], {
+      onLine: (txt) => {
+        const clean = String(txt || '').trim().split(/\r?\n/).pop() || '';
+        if (clean && onProgress) onProgress(`${m.label} ${clean.slice(0, 40)}`);
+      },
+    });
+  }
+
+  const after = checkOfflineAiStatus();
+  if (!after.offlineReady) {
+    throw new Error('ទាញយកម៉ូដែល Offline មិនទាន់គ្រប់ទេ សូមពិនិត្យអ៊ីនធឺណិតហើយសាកម្តងទៀត');
+  }
+  return { ok: true, ...after };
+}
+
+async function setupOllamaOneClick({ ollamaUrl = 'http://localhost:11434', model = 'gemma2:2b', onProgress } = {}) {
+  const offlineRes = await setupOfflineAiOneClick({ onProgress });
+  let models = [];
+  try {
+    const st = await ensureOllamaRunning(ollamaUrl);
+    if (st?.models) models = st.models;
+  } catch {}
+  return { ok: true, model: models[0] || model, models, ...offlineRes };
 }
 
 async function callOllamaChat({ ollamaUrl = 'http://localhost:11434', model = 'qwen2.5:3b', systemPrompt, userPrompt, jsonMode = false }) {

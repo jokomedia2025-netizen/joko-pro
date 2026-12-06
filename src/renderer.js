@@ -2811,17 +2811,12 @@
   async function autoConnectOllama() {
     if (ollamaConnBadge) {
       ollamaConnBadge.className = 'ollama-conn-badge';
-      ollamaConnBadge.textContent = 'កំពុងភ្ជាប់ស្វ័យប្រវត្តិ...';
+      ollamaConnBadge.textContent = 'កំពុងពិនិត្យ...';
     }
-    const res = await api.checkOllama({ url: 'http://localhost:11434', autoStart: true });
+    const res = await api.checkOllama({ url: 'http://localhost:11434', autoStart: false });
     const detected = Array.isArray(res?.models) ? res.models : [];
-    const options = detected.length ? detected : ['qwen2.5:3b', 'qwen2.5:7b'];
+    const options = detected.length ? detected : ['nllb-600m + whisper-base + mms-tts-khm'];
     if (ollamaModelSelect) {
-      if (detected.length && !detected.includes(appSettings.ollamaModel)) {
-        appSettings.ollamaModel = detected[0];
-        await api.saveAiSettings(appSettings);
-        updateOllamaPill();
-      }
       const curModel = appSettings.ollamaModel || options[0];
       ollamaModelSelect.innerHTML = '';
       Array.from(new Set([curModel, ...options])).forEach((m) => {
@@ -2832,20 +2827,18 @@
         ollamaModelSelect.appendChild(opt);
       });
     }
-    const needsSetup = !res?.ok || detected.length === 0;
-    if (ollamaSetupBox) ollamaSetupBox.classList.toggle('hidden', !needsSetup);
+    const offlineReady = Boolean(res?.offlineReady);
+    if (ollamaSetupBox) ollamaSetupBox.classList.toggle('hidden', offlineReady);
     if (ollamaConnBadge) {
-      if (res?.ok && detected.length > 0) {
+      if (offlineReady) {
         ollamaConnBadge.className = 'ollama-conn-badge ok';
-        ollamaConnBadge.textContent = `រួចរាល់ · ${detected.length} Model`;
-      } else if (res?.ok) {
-        ollamaConnBadge.className = 'ollama-conn-badge err';
-        ollamaConnBadge.textContent = 'ភ្ជាប់បាន តែអត់ទាន់មាន Model';
+        ollamaConnBadge.textContent = 'រួចរាល់ · Offline AI 100%';
       } else {
         ollamaConnBadge.className = 'ollama-conn-badge err';
-        ollamaConnBadge.textContent = 'មិនទាន់ដំឡើង Ollama';
+        ollamaConnBadge.textContent = 'មិនទាន់ដំឡើងម៉ូដែល Offline';
       }
     }
+    return res;
   }
 
   if (ollamaEnabledToggle) {
@@ -2855,10 +2848,14 @@
       await api.saveAiSettings(appSettings);
       updateOllamaPill();
       if (appSettings.ollamaEnabled) {
-        await autoConnectOllama();
-        showToast(`បានបើក Ollama Offline AI (${appSettings.ollamaModel})`, 'success', 2200);
+        const st = await autoConnectOllama();
+        if (st?.offlineReady) {
+          showToast('បានបើក Offline AI (100% គ្មានអ៊ីនធឺណិត)', 'success', 2200);
+        } else {
+          showToast('សូមចុច "1-Click Setup" ខាងក្រោម ១ ដងដំបូង ដើម្បីទាញយកម៉ូដែល Offline', 'warning', 3500);
+        }
       } else {
-        showToast('បានបិទ Ollama Offline AI', 'info', 1800);
+        showToast('បានបិទ Offline AI (ប្រើអ៊ីនធឺណិត)', 'info', 1800);
       }
     });
   }
@@ -2883,21 +2880,21 @@
   if (btnOneClickOllamaSetup) {
     btnOneClickOllamaSetup.addEventListener('click', async () => {
       btnOneClickOllamaSetup.disabled = true;
-      btnOneClickOllamaSetup.textContent = '⏳ កំពុងដំឡើង & ភ្ជាប់ស្វ័យប្រវត្តិ...';
+      btnOneClickOllamaSetup.textContent = '⏳ កំពុងទាញយក & ដំឡើងម៉ូដែល Offline...';
       try {
-        const res = await api.setupOllama({ model: appSettings.ollamaModel || 'qwen2.5:3b' });
+        const res = await api.setupOllama({ model: appSettings.ollamaModel || 'gemma2:2b' });
         if (res?.ok) {
           appSettings = { ...appSettings, ...(res.settings || {}), ollamaEnabled: true };
           if (ollamaEnabledToggle) ollamaEnabledToggle.checked = true;
           updateOllamaPill();
           await autoConnectOllama();
-          showToast('ដំឡើង & ភ្ជាប់ Ollama ជោគជ័យ ១០០%!', 'success', 3000);
+          showToast('ដំឡើងម៉ូដែល Offline ជោគជ័យ ១០០%!', 'success', 3200);
         } else {
-          showToast(`មិនអាចដំឡើងបានទេ: ${res?.error || 'Unknown error'}`, 'error', 3600);
+          showToast(`មិនអាចដំឡើងបានទេ: ${res?.error || 'Unknown error'}`, 'error', 3800);
         }
       } finally {
         btnOneClickOllamaSetup.disabled = false;
-        btnOneClickOllamaSetup.textContent = '🚀 ដំឡើង & ភ្ជាប់ស្វ័យប្រវត្តិ (1-Click Setup)';
+        btnOneClickOllamaSetup.textContent = '🚀 ដំឡើងម៉ូដែល Offline ស្វ័យប្រវត្តិ (1-Click Setup)';
       }
     });
   }

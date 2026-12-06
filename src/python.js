@@ -43,7 +43,7 @@ function hasSystemRvcOnnx() {
 }
 
 function hasSystemWhisper() {
-  if (cachedSystemWhisper !== null) return cachedSystemWhisper;
+  if (cachedSystemWhisper === true) return true;
   try {
     const out = execFileSync(
       'python',
@@ -58,7 +58,7 @@ function hasSystemWhisper() {
 }
 
 function hasSystemNllb() {
-  if (cachedSystemNllb !== null) return cachedSystemNllb;
+  if (cachedSystemNllb === true) return true;
   try {
     const out = execFileSync(
       'python',
@@ -73,7 +73,7 @@ function hasSystemNllb() {
 }
 
 function hasSystemTts() {
-  if (cachedSystemTts !== null) return cachedSystemTts;
+  if (cachedSystemTts === true) return true;
   try {
     const out = execFileSync(
       'python',
