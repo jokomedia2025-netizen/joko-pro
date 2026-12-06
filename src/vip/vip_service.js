@@ -98,7 +98,7 @@ function downloadHttpsFile(url, destPath, onProgress) {
   });
 }
 
-async function ensureHongguoRuntime({ onProgress } = {}) {
+async function ensureHongguoRuntime({ onProgress, allowJavaInstall = false } = {}) {
   const jarDest = path.join(os.tmpdir(), 'hongguo-sign725', 'unidbg-sign.jar');
   const existingJar = getSignerJarPaths().find((p) => fs.existsSync(p));
   if (!existingJar) {
@@ -112,25 +112,14 @@ async function ensureHongguoRuntime({ onProgress } = {}) {
   }
 
   let javaExe = findJavaExe();
-  if (!javaExe) {
-    if (onProgress) onProgress('កំពុងដំឡើង Java Runtime សម្រាប់ Hongguo (តែ ១ ដងដំបូង)...');
-    await new Promise((resolve, reject) => {
-      const p = spawn(
-        'winget',
-        ['install', '-e', '--id', 'Microsoft.OpenJDK.17', '--silent', '--accept-package-agreements', '--accept-source-agreements'],
-        { windowsHide: true }
-      );
-      p.on('error', reject);
-      p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`winget exit ${code}`))));
-    }).catch(() => {});
-    javaExe = findJavaExe();
-  }
   if (javaExe) {
     process.env.JAVA_BIN = javaExe;
+  } else if (allowJavaInstall) {
+    if (onProgress) onProgress('សូមដំឡើង Java 17 ឬរង់ចាំបន្តិច...');
   }
   return {
-    ok: Boolean(findJavaExe()) && Boolean(getSignerJarPaths().some((p) => fs.existsSync(p))),
-    hasJava: Boolean(findJavaExe()),
+    ok: Boolean(getSignerJarPaths().some((p) => fs.existsSync(p))),
+    hasJava: Boolean(javaExe),
     hasJar: Boolean(getSignerJarPaths().some((p) => fs.existsSync(p))),
   };
 }
@@ -306,8 +295,7 @@ async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress 
     return { ok: true, platform: 'tiktok', video, previewUrl };
   }
 
-  // Hongguo
-  await ensureHongguoRuntime({ onProgress }).catch(() => {});
+  // Hongguo: Fetch episode list immediately without blocking on Java/winget
   const rawSeries = await hongguo.getSeries(inputUrl);
   const episodes = (rawSeries.vids || []).map((vidId, i) => ({
     epNum: i + 1,
@@ -394,3 +382,4 @@ module.exports = {
   parseVipInput,
   downloadVipItems,
 };
+

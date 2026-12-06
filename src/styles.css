@@ -6048,12 +6048,18 @@ body {
 }
 
 .vip-modal-card {
-  width: min(980px, 94vw);
-  height: min(680px, 90vh);
+  width: min(1060px, 94vw) !important;
+  max-width: none !important;
+  height: min(700px, 90vh) !important;
+  max-height: 92vh !important;
   display: flex;
   flex-direction: column;
-  padding: 16px 18px;
-  gap: 12px;
+  padding: 18px 22px;
+  gap: 14px;
+  border-radius: 18px !important;
+  background: linear-gradient(165deg, rgba(15, 23, 42, 0.96), rgba(9, 13, 28, 0.98)) !important;
+  border: 1px solid rgba(var(--theme-c1-rgb, 139, 92, 246), 0.45) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75), 0 0 32px var(--theme-glow, rgba(139, 92, 246, 0.2)) !important;
 }
 
 .vip-badge {
@@ -6123,8 +6129,8 @@ body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 1.45fr 0.9fr;
-  gap: 14px;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 16px;
 }
 
 .vip-left-pane {
@@ -6303,5 +6309,11 @@ body {
 .vip-player-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.vip-player-actions .vip-mini-btn,
+.vip-player-actions .btn-modal-confirm {
+  white-space: nowrap;
 }
