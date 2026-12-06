@@ -952,12 +952,18 @@
             <div class="vip-ep-grid" id="vipEpGrid"></div>
 
             <div class="vip-controls-bar">
-              <label class="vip-chk-label"><input type="checkbox" id="vipChkSingle" /> Single EP</label>
-              <label class="vip-chk-label"><input type="checkbox" id="vipChkAll" /> All EP</label>
+              <label class="vip-chk-label"><input type="checkbox" id="vipChkSingle" /> <span id="vipLblSingle">Single EP</span></label>
+              <label class="vip-chk-label"><input type="checkbox" id="vipChkAll" /> <span id="vipLblAll">All EP</span></label>
               <button class="vip-mini-btn" id="btnVipUnselect">Unselect</button>
+              <div class="vip-range-box">
+                <input type="number" id="vipRangeFrom" class="vip-range-inp" min="1" value="1" />
+                <span>–</span>
+                <input type="number" id="vipRangeTo" class="vip-range-inp" min="1" value="5" />
+                <button class="vip-mini-btn" id="btnVipRangeSelect">✓ ជ្រើស</button>
+              </div>
               <div style="flex:1;"></div>
               <button class="vip-mini-btn" id="btnVipOpenFolder">📂 បើកថត</button>
-              <button class="btn-modal-confirm sheen-btn" id="btnVipDownload" style="padding:7px 14px;" disabled>⬇️ ទាញយក (<span id="vipSelCount">0</span>)</button>
+              <button class="btn-modal-confirm sheen-btn" id="btnVipDownload" style="padding:7px 14px;" disabled><span id="vipBtnDlText">⬇️ ទាញយក</span> (<span id="vipSelCount">0</span>)</button>
             </div>
 
             <div class="vip-progress-box">

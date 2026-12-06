@@ -359,16 +359,22 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
     const item = episodes[idx];
     const epNum = item.epNum;
     const vidId = item.vidId;
+    const fileName = `EP${String(epNum).padStart(3, '0')}.mp4`;
+    const filePath = path.join(saveDir, fileName);
     const pct = Math.round((idx / total) * 95);
-    if (onProgress) onProgress({ percent: pct, message: `កំពុងទាញយក EP ${epNum} (${idx + 1}/${total})...` });
 
+    if (fs.existsSync(filePath) && fs.statSync(filePath).size > 10000) {
+      if (onProgress) onProgress({ percent: pct, message: `EP ${epNum} មានរួចហើយ (${idx + 1}/${total})` });
+      savedFiles.push(filePath);
+      continue;
+    }
+
+    if (onProgress) onProgress({ percent: pct, message: `កំពុងទាញយក EP ${epNum} (${idx + 1}/${total})...` });
     const epInfo = await resolveEpisodeWithRetry(series.id, vidId, epNum);
     const rawBuffer = await fetchMediaBuffer(epInfo, epNum);
     if (epInfo.key) {
       cenc.decryptBuffer(rawBuffer, Buffer.from(epInfo.key, 'hex'));
     }
-    const fileName = `EP${String(epNum).padStart(3, '0')}.mp4`;
-    const filePath = path.join(saveDir, fileName);
     await fsp.writeFile(filePath, rawBuffer);
     savedFiles.push(filePath);
   }

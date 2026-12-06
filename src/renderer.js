@@ -2964,8 +2964,12 @@
   const vipChkSingle = document.getElementById('vipChkSingle');
   const vipChkAll = document.getElementById('vipChkAll');
   const btnVipUnselect = document.getElementById('btnVipUnselect');
+  const vipRangeFrom = document.getElementById('vipRangeFrom');
+  const vipRangeTo = document.getElementById('vipRangeTo');
+  const btnVipRangeSelect = document.getElementById('btnVipRangeSelect');
   const btnVipOpenFolder = document.getElementById('btnVipOpenFolder');
   const btnVipDownload = document.getElementById('btnVipDownload');
+  const vipBtnDlText = document.getElementById('vipBtnDlText');
   const vipSelCount = document.getElementById('vipSelCount');
   const vipStatusText = document.getElementById('vipStatusText');
   const vipProgressFill = document.getElementById('vipProgressFill');
@@ -2975,8 +2979,76 @@
   const btnVipNextEp = document.getElementById('btnVipNextEp');
   const btnVipSendToEditor = document.getElementById('btnVipSendToEditor');
 
+  const VIP_I18N = {
+    km: {
+      pill: '🎬 VIP Video',
+      urlPh: 'បិទភ្ជាប់ Link ឬ Series ID (Hongguo / Douyin / TikTok)...',
+      fetch: '🔍 Fetch EP',
+      fetching: '⏳ កំពុងទាញយក...',
+      seriesTitle: 'បញ្ចូល Link ឬ Series ID ខាងលើ រួចចុច Fetch EP',
+      seriesSub: 'គាំទ្រ Hongguo (1080p គ្មាន DRM), Douyin (គ្មាន Logo), និង TikTok (HD)',
+      rangeBtn: '✓ ជ្រើស',
+      unselect: 'Unselect',
+      openFolder: '📂 បើកថត',
+      dlBtn: '⬇️ ទាញយក',
+      statusReady: 'រួចរាល់ — រង់ចាំការបញ្ជា',
+      playerEmpty: 'ជ្រើសរើសភាគ ដើម្បីចាក់មើល 9:16',
+      prev: '⏮ មុន',
+      next: 'បន្ទាប់ ⏭',
+      send: '➕ បញ្ចូលទៅកាត់ត (Joko Pro)',
+      sending: '⏳ កំពុងបញ្ចូល...',
+    },
+    en: {
+      pill: '🎬 VIP Video',
+      urlPh: 'Paste URL or Series ID (Hongguo / Douyin / TikTok)...',
+      fetch: '🔍 Fetch EP',
+      fetching: '⏳ Fetching...',
+      seriesTitle: 'Enter URL or Series ID above and click Fetch EP',
+      seriesSub: 'Supports Hongguo (1080p DRM-free), Douyin (No Watermark), & TikTok (HD)',
+      rangeBtn: '✓ Select',
+      unselect: 'Unselect',
+      openFolder: '📂 Open Folder',
+      dlBtn: '⬇️ Download',
+      statusReady: 'Ready — Waiting for input',
+      playerEmpty: 'Select an episode to preview 9:16',
+      prev: '⏮ Prev',
+      next: 'Next ⏭',
+      send: '➕ Send to Editor (Joko Pro)',
+      sending: '⏳ Sending...',
+    },
+  };
+
+  function getVipStrings() {
+    const lang = (window.jokoI18n && window.jokoI18n.getLang && window.jokoI18n.getLang()) || 'km';
+    return VIP_I18N[lang] || VIP_I18N.km;
+  }
+
+  function applyVipLanguage() {
+    const s = getVipStrings();
+    if (btnVipModal) btnVipModal.textContent = s.pill;
+    if (vipUrlInput) vipUrlInput.placeholder = s.urlPh;
+    if (btnVipFetch && !btnVipFetch.disabled) btnVipFetch.textContent = s.fetch;
+    if (btnVipRangeSelect) btnVipRangeSelect.textContent = s.rangeBtn;
+    if (btnVipUnselect) btnVipUnselect.textContent = s.unselect;
+    if (btnVipOpenFolder) btnVipOpenFolder.textContent = s.openFolder;
+    if (vipBtnDlText) vipBtnDlText.textContent = s.dlBtn;
+    if (btnVipPrevEp) btnVipPrevEp.textContent = s.prev;
+    if (btnVipNextEp) btnVipNextEp.textContent = s.next;
+    if (btnVipSendToEditor && !btnVipSendToEditor.disabled) btnVipSendToEditor.textContent = s.send;
+    if (!vipState.series && !vipState.video) {
+      if (vipSeriesTitle) vipSeriesTitle.textContent = s.seriesTitle;
+      if (vipSeriesSub) vipSeriesSub.textContent = s.seriesSub;
+      if (vipStatusText) vipStatusText.textContent = s.statusReady;
+    }
+    const emptyTxt = vipPlayerEmpty && vipPlayerEmpty.querySelector('div:last-child');
+    if (emptyTxt) emptyTxt.textContent = s.playerEmpty;
+  }
+
   let vipPlatform = 'auto';
+  let vipLastClickedEp = null;
   let vipState = { platform: 'hongguo', series: null, video: null, previewBaseUrl: '', selectedEps: new Set(), playingIdx: -1, lastFiles: [], lastSaveDir: '' };
+  window.addEventListener('joko:langchange', applyVipLanguage);
+  applyVipLanguage();
 
   function updateVipSelectionUi() {
     const count = vipState.series ? vipState.selectedEps.size : (vipState.video ? 1 : 0);
@@ -3018,14 +3090,19 @@
       btn.className = 'vip-ep-btn';
       btn.dataset.ep = String(ep.epNum);
       btn.textContent = `EP ${ep.epNum}`;
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (ev) => {
         if (vipChkSingle && vipChkSingle.checked) {
           vipState.selectedEps.clear();
           vipState.selectedEps.add(ep.epNum);
+        } else if (ev.shiftKey && vipLastClickedEp !== null) {
+          const a = Math.min(vipLastClickedEp, ep.epNum);
+          const b = Math.max(vipLastClickedEp, ep.epNum);
+          for (let n = a; n <= b; n++) vipState.selectedEps.add(n);
         } else {
           if (vipState.selectedEps.has(ep.epNum)) vipState.selectedEps.delete(ep.epNum);
           else vipState.selectedEps.add(ep.epNum);
         }
+        vipLastClickedEp = ep.epNum;
         if (vipChkAll) vipChkAll.checked = vipState.selectedEps.size === eps.length;
         playVipEpisode(idx);
       });
@@ -3127,6 +3204,22 @@
     });
   }
 
+  if (btnVipRangeSelect) {
+    btnVipRangeSelect.addEventListener('click', () => {
+      const eps = vipState.series?.episodes || [];
+      if (!eps.length) return;
+      if (vipChkSingle) vipChkSingle.checked = false;
+      const from = Math.max(1, parseInt(vipRangeFrom?.value || '1', 10) || 1);
+      const to = Math.min(eps.length, parseInt(vipRangeTo?.value || String(eps.length), 10) || eps.length);
+      const lo = Math.min(from, to);
+      const hi = Math.max(from, to);
+      vipState.selectedEps.clear();
+      for (let n = lo; n <= hi; n++) vipState.selectedEps.add(n);
+      if (vipChkAll) vipChkAll.checked = vipState.selectedEps.size === eps.length;
+      updateVipSelectionUi();
+    });
+  }
+
   if (btnVipUnselect) {
     btnVipUnselect.addEventListener('click', () => {
       vipState.selectedEps.clear();
@@ -3139,8 +3232,12 @@
   if (btnVipNextEp) btnVipNextEp.addEventListener('click', () => playVipEpisode(vipState.playingIdx + 1));
   if (btnVipOpenFolder) btnVipOpenFolder.addEventListener('click', () => api.vipOpenFolder(vipState.lastSaveDir));
 
-  async function runVipDownload() {
-    const eps = (vipState.series?.episodes || []).filter((e) => vipState.selectedEps.has(e.epNum));
+  async function runVipDownload({ usePlayingFallback = false } = {}) {
+    let eps = (vipState.series?.episodes || []).filter((e) => vipState.selectedEps.has(e.epNum));
+    if (vipState.platform === 'hongguo' && !eps.length && usePlayingFallback && vipState.playingIdx >= 0) {
+      const curEp = vipState.series?.episodes?.[vipState.playingIdx];
+      if (curEp) eps = [curEp];
+    }
     if (vipState.platform === 'hongguo' && !eps.length) return [];
     if (btnVipDownload) btnVipDownload.disabled = true;
     if (vipProgressFill) vipProgressFill.style.width = '8%';
@@ -3158,26 +3255,40 @@
       vipState.lastFiles = res.files || [];
       vipState.lastSaveDir = res.saveDir || '';
       updateVipSelectionUi();
-      showToast(`ទាញយកជោគជ័យ ${vipState.lastFiles.length} វីដេអូ!`, 'success', 3000);
       return vipState.lastFiles;
     } finally {
       updateVipSelectionUi();
     }
   }
 
-  if (btnVipDownload) btnVipDownload.addEventListener('click', runVipDownload);
+  if (btnVipDownload) {
+    btnVipDownload.addEventListener('click', async () => {
+      const files = await runVipDownload();
+      if (files.length) {
+        showToast(`ទាញយកជោគជ័យ ${files.length} វីដេអូ!`, 'success', 3000);
+      }
+    });
+  }
 
   if (btnVipSendToEditor) {
     btnVipSendToEditor.addEventListener('click', async () => {
-      let files = vipState.lastFiles;
-      if (!files.length) {
-        files = await runVipDownload();
+      const s = getVipStrings();
+      btnVipSendToEditor.disabled = true;
+      btnVipSendToEditor.textContent = s.sending;
+      try {
+        const files = await runVipDownload({ usePlayingFallback: true });
+        if (!files.length) {
+          showToast('សូមជ្រើសរើសភាគយ៉ាងតិច ១ ជាមុនសិន!', 'warning', 2600);
+          return;
+        }
+        await addVideoPaths(files);
+        if (vipPreviewVideo) vipPreviewVideo.pause();
+        if (vipModal) vipModal.classList.add('hidden');
+        showToast(`បានបញ្ចូល ${files.length} វីដេអូទៅក្នុង Joko Pro រួចរាល់!`, 'success', 3000);
+      } finally {
+        btnVipSendToEditor.textContent = s.send;
+        updateVipSelectionUi();
       }
-      if (!files.length) return;
-      await addVideoPaths(files);
-      if (vipPreviewVideo) vipPreviewVideo.pause();
-      if (vipModal) vipModal.classList.add('hidden');
-      showToast(`បានបញ្ចូល ${files.length} វីដេអូទៅក្នុង Joko Pro រួចរាល់!`, 'success', 3000);
     });
   }
 })();
