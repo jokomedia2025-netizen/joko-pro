@@ -78,6 +78,15 @@ contextBridge.exposeInMainWorld('joko', {
     return () => ipcRenderer.removeListener('updater:status', handler);
   },
 
+  vipParse: (payload) => ipcRenderer.invoke('vip:parse', payload),
+  vipDownload: (payload) => ipcRenderer.invoke('vip:download', payload),
+  vipOpenFolder: (folderPath) => ipcRenderer.invoke('vip:openFolder', folderPath),
+  onVipProgress: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('vip:progress', handler);
+    return () => ipcRenderer.removeListener('vip:progress', handler);
+  },
+
   toMediaUrl: (filePath) => {
     if (!filePath) return '';
     return `media://local/stream?path=${encodeURIComponent(filePath)}&t=${Date.now()}`;

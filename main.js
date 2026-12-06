@@ -8,6 +8,7 @@ const { runDubbingPipeline, synthesizeSingleCue, shutdownTtsWorker } = require('
 const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
 const { autoTranslateCues, autoTranscribeVideo, checkAiPool, checkOllamaStatus, ensureOllamaRunning, setupOllamaOneClick } = require('./src/auto_ai');
+const { parseVipInput, downloadVipItems } = require('./src/vip/vip_service');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -644,6 +645,43 @@ function registerIpc() {
     }
     fs.mkdirSync(OUTPUT_DIR, { recursive: true });
     await shell.openPath(OUTPUT_DIR);
+    return true;
+  });
+
+  ipcMain.handle('vip:parse', async (event, { inputUrl, platform = 'auto' } = {}) => {
+    try {
+      return await parseVipInput({
+        inputUrl,
+        platform,
+        tempDir: TEMP_DIR,
+        onProgress: (msg) => {
+          try { event.sender.send('vip:progress', { percent: 15, message: msg }); } catch {}
+        },
+      });
+    } catch (err) {
+      return { ok: false, error: err.message || 'Parse error' };
+    }
+  });
+
+  ipcMain.handle('vip:download', async (event, payload = {}) => {
+    try {
+      const downloadsDir = path.join(OUTPUT_DIR, 'VIP_Downloads');
+      return await downloadVipItems({
+        ...payload,
+        downloadsDir,
+        onProgress: (data) => {
+          try { event.sender.send('vip:progress', data); } catch {}
+        },
+      });
+    } catch (err) {
+      return { ok: false, error: err.message || 'Download error' };
+    }
+  });
+
+  ipcMain.handle('vip:openFolder', async (_evt, folderPath) => {
+    const target = (folderPath && fs.existsSync(folderPath)) ? folderPath : path.join(OUTPUT_DIR, 'VIP_Downloads');
+    fs.mkdirSync(target, { recursive: true });
+    await shell.openPath(target);
     return true;
   });
 }

@@ -36,6 +36,9 @@
       </div>
 
       <div class="titlebar-controls">
+        <button class="vip-pill" id="btnVipModal" title="ទាញយកវីដេអូ Hongguo / Douyin / TikTok">
+          🎬 VIP Video
+        </button>
         <button class="ollama-pill" id="btnOllamaPill" title="បិទបើកគ្មានអ៊ីនធឺណិត">
           <span class="ollama-dot" id="ollamaPillDot"></span>
           <span id="ollamaPillText">បិទបើកគ្មានអ៊ីនធឺណិត: OFF</span>
@@ -910,6 +913,74 @@
         </div>
         <div class="modal-footer" style="justify-content:flex-end;">
           <button class="btn-modal-confirm sheen-btn" id="btnCancelOllamaModal">រួចរាល់ (បិទ)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIP Video Downloader Studio Modal (Hongguo / Douyin / TikTok) -->
+    <div class="modal-backdrop hidden" id="vipModal">
+      <div class="modal-card vip-modal-card">
+        <div class="modal-header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="modal-title">🎬 VIP Video Studio</span>
+            <span class="vip-badge">Hongguo · Douyin · TikTok</span>
+          </div>
+          <button class="modal-close" id="btnCloseVipModal">✕</button>
+        </div>
+
+        <div class="vip-top-bar">
+          <div class="vip-platform-tabs" id="vipPlatformTabs">
+            <button class="vip-plat-btn active" data-plat="auto">✨ Auto</button>
+            <button class="vip-plat-btn" data-plat="hongguo">🎬 Hongguo</button>
+            <button class="vip-plat-btn" data-plat="douyin">🎵 Douyin</button>
+            <button class="vip-plat-btn" data-plat="tiktok">📱 TikTok</button>
+          </div>
+          <div class="vip-url-row">
+            <input type="text" id="vipUrlInput" class="vip-url-input" placeholder="បិទភ្ជាប់ Link ឬ Series ID (Hongguo / Douyin / TikTok)..." />
+            <button class="btn-modal-confirm sheen-btn" id="btnVipFetch" style="padding:8px 16px;white-space:nowrap;">🔍 Fetch EP</button>
+          </div>
+        </div>
+
+        <div class="vip-split-body">
+          <!-- Left: Episode Browser & Batch Controls -->
+          <div class="vip-left-pane">
+            <div class="vip-series-card" id="vipSeriesCard">
+              <div class="vip-series-title" id="vipSeriesTitle">បញ្ចូល Link ឬ Series ID ខាងលើ រួចចុច Fetch EP</div>
+              <div class="vip-series-sub" id="vipSeriesSub">គាំទ្រ Hongguo (1080p គ្មាន DRM), Douyin (គ្មាន Logo), និង TikTok (HD)</div>
+            </div>
+
+            <div class="vip-ep-grid" id="vipEpGrid"></div>
+
+            <div class="vip-controls-bar">
+              <label class="vip-chk-label"><input type="checkbox" id="vipChkSingle" /> Single EP</label>
+              <label class="vip-chk-label"><input type="checkbox" id="vipChkAll" /> All EP</label>
+              <button class="vip-mini-btn" id="btnVipUnselect">Unselect</button>
+              <div style="flex:1;"></div>
+              <button class="vip-mini-btn" id="btnVipOpenFolder">📂 បើកថត</button>
+              <button class="btn-modal-confirm sheen-btn" id="btnVipDownload" style="padding:7px 14px;" disabled>⬇️ ទាញយក (<span id="vipSelCount">0</span>)</button>
+            </div>
+
+            <div class="vip-progress-box">
+              <div class="vip-progress-text" id="vipStatusText">រួចរាល់ — រង់ចាំការបញ្ជា</div>
+              <div class="vip-progress-track"><div class="vip-progress-fill" id="vipProgressFill" style="width:0%"></div></div>
+            </div>
+          </div>
+
+          <!-- Right: 9:16 Vertical Preview Player -->
+          <div class="vip-right-pane">
+            <div class="vip-player-frame">
+              <video id="vipPreviewVideo" class="vip-preview-video" controls playsinline></video>
+              <div class="vip-player-empty" id="vipPlayerEmpty">
+                <div style="font-size:28px;margin-bottom:6px;">🎬</div>
+                <div>ជ្រើសរើសភាគ ដើម្បីចាក់មើល 9:16</div>
+              </div>
+            </div>
+            <div class="vip-player-actions">
+              <button class="vip-mini-btn" id="btnVipPrevEp" disabled>⏮ មុន</button>
+              <button class="vip-mini-btn" id="btnVipNextEp" disabled>បន្ទាប់ ⏭</button>
+              <button class="btn-modal-confirm sheen-btn" id="btnVipSendToEditor" style="flex:1;padding:7px 10px;" disabled>➕ បញ្ចូលទៅកាត់ត (Joko Pro)</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

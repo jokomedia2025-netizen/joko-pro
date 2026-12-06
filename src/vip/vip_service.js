@@ -1,0 +1,396 @@
+const fs = require('fs');
+const fsp = require('fs').promises;
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const https = require('https');
+const { execFileSync, spawn } = require('child_process');
+
+const hongguo = require('./lib/hongguo');
+const fqapi = require('./lib/fqapi');
+const cenc = require('./lib/cenc');
+const douyin = require('./lib/douyin');
+const tiktok = require('./lib/tiktok');
+
+const SIGNER_JAR_URL = 'https://github.com/jokomedia2025-netizen/joko-pro/releases/download/vip-signer-v1/unidbg-sign.jar';
+
+let previewServer = null;
+let previewPort = 0;
+let previewCacheDir = path.join(os.tmpdir(), 'joko_vip_preview');
+
+function sanitizeFilename(name) {
+  return String(name || 'file').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || 'file';
+}
+
+function getSignerJarPaths() {
+  return [
+    path.join(__dirname, 'lib', 'sign725', 'unidbg-sign.jar'),
+    path.join(os.tmpdir(), 'hongguo-sign725', 'unidbg-sign.jar'),
+    'E:\\usersd\\Download VIP\\lib\\sign725\\unidbg-sign.jar',
+  ];
+}
+
+function findJavaExe() {
+  const candidates = [
+    process.env.JAVA_BIN,
+    'C:\\Program Files\\Microsoft\\jdk-17.0.14.7-hotspot\\bin\\java.exe',
+    'C:\\Program Files\\Java\\jdk-17\\bin\\java.exe',
+  ].filter(Boolean);
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c)) return c;
+    } catch {}
+  }
+  try {
+    execFileSync('java', ['-version'], { windowsHide: true, timeout: 4000, stdio: 'ignore' });
+    return 'java';
+  } catch {}
+  // Check Program Files Microsoft JDK wildcard
+  try {
+    const msDir = 'C:\\Program Files\\Microsoft';
+    if (fs.existsSync(msDir)) {
+      for (const d of fs.readdirSync(msDir)) {
+        const j = path.join(msDir, d, 'bin', 'java.exe');
+        if (fs.existsSync(j)) return j;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function downloadHttpsFile(url, destPath, onProgress) {
+  return new Promise((resolve, reject) => {
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    const req = https.get(url, { headers: { 'User-Agent': 'Joko-Pro-VIP' }, timeout: 120000 }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        downloadHttpsFile(res.headers.location, destPath, onProgress).then(resolve, reject);
+        return;
+      }
+      if (res.statusCode !== 200) {
+        reject(new Error(`Download failed HTTP ${res.statusCode}`));
+        return;
+      }
+      const total = parseInt(res.headers['content-length'] || '0', 10) || 0;
+      let received = 0;
+      const tmp = `${destPath}.tmp`;
+      const out = fs.createWriteStream(tmp);
+      res.on('data', (chunk) => {
+        received += chunk.length;
+        if (onProgress && total > 0) {
+          onProgress(Math.round((received / total) * 100));
+        }
+      });
+      res.pipe(out);
+      out.on('finish', () => {
+        out.close(() => {
+          try {
+            fs.renameSync(tmp, destPath);
+            resolve(destPath);
+          } catch (e) {
+            reject(e);
+          }
+        });
+      });
+      out.on('error', reject);
+    });
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('Download timeout')));
+  });
+}
+
+async function ensureHongguoRuntime({ onProgress } = {}) {
+  const jarDest = path.join(os.tmpdir(), 'hongguo-sign725', 'unidbg-sign.jar');
+  const existingJar = getSignerJarPaths().find((p) => fs.existsSync(p));
+  if (!existingJar) {
+    if (onProgress) onProgress('កំពុងទាញយក Hongguo Signer (32MB · តែ ១ ដងដំបូង)...');
+    await downloadHttpsFile(SIGNER_JAR_URL, jarDest, (pct) => {
+      if (onProgress) onProgress(`កំពុងទាញយក Hongguo Signer... ${pct}%`);
+    });
+  } else if (existingJar !== jarDest && !fs.existsSync(jarDest)) {
+    fs.mkdirSync(path.dirname(jarDest), { recursive: true });
+    fs.copyFileSync(existingJar, jarDest);
+  }
+
+  let javaExe = findJavaExe();
+  if (!javaExe) {
+    if (onProgress) onProgress('កំពុងដំឡើង Java Runtime សម្រាប់ Hongguo (តែ ១ ដងដំបូង)...');
+    await new Promise((resolve, reject) => {
+      const p = spawn(
+        'winget',
+        ['install', '-e', '--id', 'Microsoft.OpenJDK.17', '--silent', '--accept-package-agreements', '--accept-source-agreements'],
+        { windowsHide: true }
+      );
+      p.on('error', reject);
+      p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`winget exit ${code}`))));
+    }).catch(() => {});
+    javaExe = findJavaExe();
+  }
+  if (javaExe) {
+    process.env.JAVA_BIN = javaExe;
+  }
+  return {
+    ok: Boolean(findJavaExe()) && Boolean(getSignerJarPaths().some((p) => fs.existsSync(p))),
+    hasJava: Boolean(findJavaExe()),
+    hasJar: Boolean(getSignerJarPaths().some((p) => fs.existsSync(p))),
+  };
+}
+
+async function resolveEpisodeWithRetry(seriesId, vidId, epNum, onRetry = null, options = {}) {
+  const targetVid = vidId || epNum;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const epInfo = await hongguo.getEpisode(seriesId, targetVid, options);
+      if (epInfo && epInfo.mainUrl) return epInfo;
+    } catch (err) {
+      lastErr = err;
+      if (typeof fqapi.rotateDevice === 'function') fqapi.rotateDevice();
+      if (onRetry) onRetry(attempt, err);
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 400 * attempt));
+    }
+  }
+  try {
+    const webEp = await hongguo.getEpisodeFromWeb(seriesId, vidId, options);
+    if (webEp && webEp.mainUrl) return webEp;
+  } catch {}
+  throw lastErr || new Error(`Failed to resolve stream URL for EP ${epNum || targetVid}`);
+}
+
+async function fetchMediaBuffer(epInfo, epNum) {
+  const urls = [epInfo.mainUrl, epInfo.backupUrl].filter(Boolean);
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const targetUrl = urls[attempt % urls.length];
+    try {
+      const response = await fetch(targetUrl, {
+        headers: epInfo.headers || fqapi.MEDIA_HEADERS || {},
+        redirect: 'follow',
+        signal: AbortSignal.timeout(120000),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status} when downloading EP ${epNum}`);
+      const buf = Buffer.from(await response.arrayBuffer());
+      if (!buf.length) throw new Error(`Empty media body when downloading EP ${epNum}`);
+      return buf;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+    }
+  }
+  throw lastErr || new Error(`Failed to download media for EP ${epNum}`);
+}
+
+function serveFileWithRange(req, res, filePath) {
+  const stat = fs.statSync(filePath);
+  const total = stat.size;
+  const range = req.headers.range;
+  if (range) {
+    const parts = range.replace(/bytes=/, '').split('-');
+    const start = parseInt(parts[0], 10);
+    const end = parts[1] ? parseInt(parts[1], 10) : total - 1;
+    const chunksize = end - start + 1;
+    res.writeHead(206, {
+      'Content-Range': `bytes ${start}-${end}/${total}`,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': chunksize,
+      'Content-Type': 'video/mp4',
+    });
+    fs.createReadStream(filePath, { start, end }).pipe(res);
+  } else {
+    res.writeHead(200, {
+      'Content-Length': total,
+      'Accept-Ranges': 'bytes',
+      'Content-Type': 'video/mp4',
+    });
+    fs.createReadStream(filePath).pipe(res);
+  }
+}
+
+async function ensurePreviewServer(tempDir) {
+  if (tempDir) {
+    previewCacheDir = path.join(tempDir, 'vip_preview_cache');
+  }
+  fs.mkdirSync(previewCacheDir, { recursive: true });
+  if (previewServer && previewPort > 0) return previewPort;
+
+  await new Promise((resolve) => {
+    previewServer = http.createServer(async (req, res) => {
+      try {
+        const u = new URL(req.url, 'http://127.0.0.1');
+        if (u.pathname === '/preview/hongguo') {
+          const seriesId = u.searchParams.get('seriesId') || '';
+          let vidId = u.searchParams.get('vidId') || '';
+          const epNum = u.searchParams.get('epNum') || '1';
+          if (!seriesId || (!vidId && !epNum)) {
+            res.writeHead(400);
+            return res.end('Missing seriesId');
+          }
+          const safeSeries = sanitizeFilename(seriesId);
+          const safeEp = sanitizeFilename(String(epNum || vidId));
+          const cachedFile = path.join(previewCacheDir, `${safeSeries}_ep${safeEp}.mp4`);
+          if (fs.existsSync(cachedFile)) {
+            return serveFileWithRange(req, res, cachedFile);
+          }
+          await ensureHongguoRuntime().catch(() => {});
+          const epInfo = await resolveEpisodeWithRetry(seriesId, vidId, epNum);
+          const rawBuffer = await fetchMediaBuffer(epInfo, epNum);
+          if (epInfo.key) {
+            cenc.decryptBuffer(rawBuffer, Buffer.from(epInfo.key, 'hex'));
+          }
+          await fsp.writeFile(cachedFile, rawBuffer);
+          return serveFileWithRange(req, res, cachedFile);
+        }
+
+        if (u.pathname === '/preview/proxy') {
+          const mediaUrl = u.searchParams.get('url');
+          const referer = u.searchParams.get('referer');
+          if (!mediaUrl) {
+            res.writeHead(400);
+            return res.end('Missing url');
+          }
+          const headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          };
+          if (referer) headers.Referer = referer;
+          if (req.headers.range) headers.Range = req.headers.range;
+          const cdnRes = await fetch(mediaUrl, { headers, redirect: 'follow' });
+          const outHeaders = { 'Access-Control-Allow-Origin': '*' };
+          for (const k of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+            const v = cdnRes.headers.get(k);
+            if (v) outHeaders[k] = v;
+          }
+          res.writeHead(cdnRes.status, outHeaders);
+          const buf = Buffer.from(await cdnRes.arrayBuffer());
+          return res.end(buf);
+        }
+
+        res.writeHead(404);
+        res.end('Not found');
+      } catch (err) {
+        res.writeHead(500);
+        res.end(err.message || 'Preview error');
+      }
+    });
+    previewServer.listen(0, '127.0.0.1', () => {
+      previewPort = previewServer.address().port;
+      resolve();
+    });
+  });
+  return previewPort;
+}
+
+function detectPlatform(inputUrl, hint = 'auto') {
+  if (hint && hint !== 'auto') return hint;
+  const s = String(inputUrl || '').trim();
+  if (/tiktok\.com/i.test(s)) return 'tiktok';
+  if (/douyin\.com|iesdouyin\.com/i.test(s)) return 'douyin';
+  return 'hongguo';
+}
+
+async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress }) {
+  const mode = detectPlatform(inputUrl, platform);
+  const port = await ensurePreviewServer(tempDir);
+
+  if (mode === 'douyin') {
+    const video = await douyin.parseDouyin(inputUrl);
+    const previewUrl = video.playUrl
+      ? `http://127.0.0.1:${port}/preview/proxy?url=${encodeURIComponent(video.playUrl)}&referer=${encodeURIComponent('https://www.douyin.com/')}`
+      : '';
+    return { ok: true, platform: 'douyin', video, previewUrl };
+  }
+
+  if (mode === 'tiktok') {
+    const video = await tiktok.parseTikTok(inputUrl);
+    const previewUrl = video.playUrl
+      ? `http://127.0.0.1:${port}/preview/proxy?url=${encodeURIComponent(video.playUrl)}&referer=${encodeURIComponent('https://www.tiktok.com/')}`
+      : '';
+    return { ok: true, platform: 'tiktok', video, previewUrl };
+  }
+
+  // Hongguo
+  await ensureHongguoRuntime({ onProgress }).catch(() => {});
+  const rawSeries = await hongguo.getSeries(inputUrl);
+  const episodes = (rawSeries.vids || []).map((vidId, i) => ({
+    epNum: i + 1,
+    vidId,
+  }));
+  const series = {
+    id: rawSeries.seriesId || inputUrl,
+    title: rawSeries.name || 'Hongguo Series',
+    cover: rawSeries.cover || '',
+    author: rawSeries.author || 'ByteDance Hongguo',
+    desc: rawSeries.intro || '',
+    episodeCount: rawSeries.episodeCount || episodes.length,
+    episodes,
+  };
+  return {
+    ok: true,
+    platform: 'hongguo',
+    series,
+    previewBaseUrl: `http://127.0.0.1:${port}/preview/hongguo`,
+  };
+}
+
+async function downloadVipItems({ platform, series, episodes = [], video = null, downloadsDir, onProgress }) {
+  fs.mkdirSync(downloadsDir, { recursive: true });
+  const savedFiles = [];
+
+  if (platform === 'douyin' || platform === 'tiktok') {
+    if (!video || !video.playUrl) {
+      throw new Error('មិនមាន Link វីដេអូសម្រាប់ទាញយកទេ');
+    }
+    const subDir = path.join(downloadsDir, platform === 'douyin' ? 'Douyin' : 'TikTok');
+    fs.mkdirSync(subDir, { recursive: true });
+    const author = sanitizeFilename(video.author?.name || video.author?.username || platform);
+    const title = sanitizeFilename((video.rawTitle || video.title || 'video').slice(0, 48));
+    const filePath = path.join(subDir, `${author}_${video.id || Date.now()}_${title}.mp4`);
+    if (onProgress) onProgress({ percent: 25, message: `កំពុងទាញយក ${platform.toUpperCase()} HD MP4...` });
+    const res = await fetch(video.playUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        ...(platform === 'tiktok' ? { Referer: 'https://www.tiktok.com/' } : {}),
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(120000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    await fsp.writeFile(filePath, buf);
+    savedFiles.push(filePath);
+    if (onProgress) onProgress({ percent: 100, message: `ទាញយករួចរាល់: ${path.basename(filePath)}` });
+    return { ok: true, files: savedFiles, saveDir: subDir };
+  }
+
+  // Hongguo batch download + CENC decryption
+  await ensureHongguoRuntime({ onProgress: (msg) => onProgress && onProgress({ percent: 5, message: msg }) });
+  const safeFolder = sanitizeFilename(series?.title || series?.id || 'Hongguo');
+  const saveDir = path.join(downloadsDir, safeFolder);
+  fs.mkdirSync(saveDir, { recursive: true });
+
+  const total = Math.max(1, episodes.length);
+  for (let idx = 0; idx < episodes.length; idx++) {
+    const item = episodes[idx];
+    const epNum = item.epNum;
+    const vidId = item.vidId;
+    const pct = Math.round((idx / total) * 95);
+    if (onProgress) onProgress({ percent: pct, message: `កំពុងទាញយក EP ${epNum} (${idx + 1}/${total})...` });
+
+    const epInfo = await resolveEpisodeWithRetry(series.id, vidId, epNum);
+    const rawBuffer = await fetchMediaBuffer(epInfo, epNum);
+    if (epInfo.key) {
+      cenc.decryptBuffer(rawBuffer, Buffer.from(epInfo.key, 'hex'));
+    }
+    const fileName = `EP${String(epNum).padStart(3, '0')}.mp4`;
+    const filePath = path.join(saveDir, fileName);
+    await fsp.writeFile(filePath, rawBuffer);
+    savedFiles.push(filePath);
+  }
+
+  if (onProgress) onProgress({ percent: 100, message: `ទាញយកជោគជ័យ ${savedFiles.length} ភាគ!` });
+  return { ok: true, files: savedFiles, saveDir };
+}
+
+module.exports = {
+  ensureHongguoRuntime,
+  parseVipInput,
+  downloadVipItems,
+};

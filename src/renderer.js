@@ -2950,4 +2950,234 @@
       } catch {}
     });
   }
+
+  // ================= VIP VIDEO STUDIO (HONGGUO / DOUYIN / TIKTOK) =================
+  const btnVipModal = document.getElementById('btnVipModal');
+  const vipModal = document.getElementById('vipModal');
+  const btnCloseVipModal = document.getElementById('btnCloseVipModal');
+  const vipPlatBtns = Array.from(document.querySelectorAll('.vip-plat-btn'));
+  const vipUrlInput = document.getElementById('vipUrlInput');
+  const btnVipFetch = document.getElementById('btnVipFetch');
+  const vipSeriesTitle = document.getElementById('vipSeriesTitle');
+  const vipSeriesSub = document.getElementById('vipSeriesSub');
+  const vipEpGrid = document.getElementById('vipEpGrid');
+  const vipChkSingle = document.getElementById('vipChkSingle');
+  const vipChkAll = document.getElementById('vipChkAll');
+  const btnVipUnselect = document.getElementById('btnVipUnselect');
+  const btnVipOpenFolder = document.getElementById('btnVipOpenFolder');
+  const btnVipDownload = document.getElementById('btnVipDownload');
+  const vipSelCount = document.getElementById('vipSelCount');
+  const vipStatusText = document.getElementById('vipStatusText');
+  const vipProgressFill = document.getElementById('vipProgressFill');
+  const vipPreviewVideo = document.getElementById('vipPreviewVideo');
+  const vipPlayerEmpty = document.getElementById('vipPlayerEmpty');
+  const btnVipPrevEp = document.getElementById('btnVipPrevEp');
+  const btnVipNextEp = document.getElementById('btnVipNextEp');
+  const btnVipSendToEditor = document.getElementById('btnVipSendToEditor');
+
+  let vipPlatform = 'auto';
+  let vipState = { platform: 'hongguo', series: null, video: null, previewBaseUrl: '', selectedEps: new Set(), playingIdx: -1, lastFiles: [], lastSaveDir: '' };
+
+  function updateVipSelectionUi() {
+    const count = vipState.series ? vipState.selectedEps.size : (vipState.video ? 1 : 0);
+    if (vipSelCount) vipSelCount.textContent = String(count);
+    if (btnVipDownload) btnVipDownload.disabled = count === 0;
+    if (vipEpGrid) {
+      vipEpGrid.querySelectorAll('.vip-ep-btn').forEach((b) => {
+        const epNum = Number(b.dataset.ep);
+        b.classList.toggle('selected', vipState.selectedEps.has(epNum));
+        b.classList.toggle('playing', epNum === vipState.playingIdx + 1);
+      });
+    }
+    const eps = vipState.series?.episodes || [];
+    if (btnVipPrevEp) btnVipPrevEp.disabled = vipState.playingIdx <= 0;
+    if (btnVipNextEp) btnVipNextEp.disabled = vipState.playingIdx < 0 || vipState.playingIdx >= eps.length - 1;
+    if (btnVipSendToEditor) btnVipSendToEditor.disabled = !vipState.lastFiles.length && !vipState.series && !vipState.video;
+  }
+
+  function playVipEpisode(idx) {
+    if (!vipState.series || !vipState.series.episodes[idx]) return;
+    vipState.playingIdx = idx;
+    const ep = vipState.series.episodes[idx];
+    const url = `${vipState.previewBaseUrl}?seriesId=${encodeURIComponent(vipState.series.id)}&vidId=${encodeURIComponent(ep.vidId || '')}&epNum=${encodeURIComponent(ep.epNum)}`;
+    if (vipPlayerEmpty) vipPlayerEmpty.style.display = 'none';
+    if (vipPreviewVideo) {
+      vipPreviewVideo.src = url;
+      vipPreviewVideo.play().catch(() => {});
+    }
+    if (vipStatusText) vipStatusText.textContent = `🎬 កំពុងចាក់មើល EP ${ep.epNum}...`;
+    updateVipSelectionUi();
+  }
+
+  function renderVipEpisodes() {
+    if (!vipEpGrid) return;
+    vipEpGrid.innerHTML = '';
+    const eps = vipState.series?.episodes || [];
+    eps.forEach((ep, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'vip-ep-btn';
+      btn.dataset.ep = String(ep.epNum);
+      btn.textContent = `EP ${ep.epNum}`;
+      btn.addEventListener('click', () => {
+        if (vipChkSingle && vipChkSingle.checked) {
+          vipState.selectedEps.clear();
+          vipState.selectedEps.add(ep.epNum);
+        } else {
+          if (vipState.selectedEps.has(ep.epNum)) vipState.selectedEps.delete(ep.epNum);
+          else vipState.selectedEps.add(ep.epNum);
+        }
+        if (vipChkAll) vipChkAll.checked = vipState.selectedEps.size === eps.length;
+        playVipEpisode(idx);
+      });
+      vipEpGrid.appendChild(btn);
+    });
+    updateVipSelectionUi();
+  }
+
+  vipPlatBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      vipPlatform = b.dataset.plat || 'auto';
+      vipPlatBtns.forEach((x) => x.classList.toggle('active', x === b));
+    });
+  });
+
+  if (btnVipModal && vipModal) {
+    btnVipModal.addEventListener('click', () => vipModal.classList.remove('hidden'));
+  }
+  if (btnCloseVipModal && vipModal) {
+    btnCloseVipModal.addEventListener('click', () => {
+      if (vipPreviewVideo) vipPreviewVideo.pause();
+      vipModal.classList.add('hidden');
+    });
+  }
+
+  if (api.onVipProgress) {
+    api.onVipProgress((data) => {
+      if (!data) return;
+      if (vipStatusText && data.message) vipStatusText.textContent = data.message;
+      if (vipProgressFill && typeof data.percent === 'number') {
+        vipProgressFill.style.width = `${Math.max(0, Math.min(100, data.percent))}%`;
+      }
+    });
+  }
+
+  if (btnVipFetch) {
+    btnVipFetch.addEventListener('click', async () => {
+      const inputUrl = (vipUrlInput && vipUrlInput.value.trim()) || '';
+      if (!inputUrl) {
+        showToast('សូមបញ្ចូល Link ឬ Series ID ជាមុនសិន!', 'warning', 2400);
+        return;
+      }
+      btnVipFetch.disabled = true;
+      btnVipFetch.textContent = '⏳ កំពុងទាញយក...';
+      if (vipStatusText) vipStatusText.textContent = '⏳ កំពុងភ្ជាប់ និងទាញយកព័ត៌មាន...';
+      if (vipProgressFill) vipProgressFill.style.width = '15%';
+      try {
+        const res = await api.vipParse({ inputUrl, platform: vipPlatform });
+        if (!res || !res.ok) {
+          showToast(`បរាជ័យ: ${(res && res.error) || 'Unknown error'}`, 'error', 3600);
+          if (vipStatusText) vipStatusText.textContent = `❌ ${(res && res.error) || 'Error'}`;
+          if (vipProgressFill) vipProgressFill.style.width = '0%';
+          return;
+        }
+        vipState = {
+          platform: res.platform,
+          series: res.series || null,
+          video: res.video || null,
+          previewBaseUrl: res.previewBaseUrl || '',
+          selectedEps: new Set(),
+          playingIdx: -1,
+          lastFiles: [],
+          lastSaveDir: '',
+        };
+        if (res.platform === 'hongguo' && res.series) {
+          if (vipSeriesTitle) vipSeriesTitle.textContent = res.series.title || `Series ${res.series.id}`;
+          if (vipSeriesSub) vipSeriesSub.textContent = `Hongguo · ${res.series.episodes.length} ភាគ · ${res.series.author || ''}`;
+          if (res.series.episodes.length) {
+            vipState.selectedEps.add(res.series.episodes[0].epNum);
+          }
+          renderVipEpisodes();
+          if (res.series.episodes.length) playVipEpisode(0);
+        } else if (res.video) {
+          if (vipSeriesTitle) vipSeriesTitle.textContent = res.video.title || res.video.rawTitle || `${res.platform.toUpperCase()} Video`;
+          if (vipSeriesSub) vipSeriesSub.textContent = `${res.platform.toUpperCase()} · ${res.video.author?.name || ''} · គ្មាន Logo HD`;
+          if (vipEpGrid) vipEpGrid.innerHTML = '<div style="grid-column:1/-1;color:#94a3b8;font-size:12px;padding:12px;text-align:center;">វីដេអូទោល ១ ភាគ — អាចចាក់មើល ឬទាញយកភ្លាមៗ</div>';
+          if (res.previewUrl && vipPreviewVideo) {
+            if (vipPlayerEmpty) vipPlayerEmpty.style.display = 'none';
+            vipPreviewVideo.src = res.previewUrl;
+            vipPreviewVideo.play().catch(() => {});
+          }
+          updateVipSelectionUi();
+        }
+        if (vipProgressFill) vipProgressFill.style.width = '100%';
+        if (vipStatusText) vipStatusText.textContent = '✅ ទាញយកបញ្ជីជោគជ័យ!';
+      } finally {
+        btnVipFetch.disabled = false;
+        btnVipFetch.textContent = '🔍 Fetch EP';
+      }
+    });
+  }
+
+  if (vipChkAll) {
+    vipChkAll.addEventListener('change', () => {
+      const eps = vipState.series?.episodes || [];
+      vipState.selectedEps.clear();
+      if (vipChkAll.checked) eps.forEach((e) => vipState.selectedEps.add(e.epNum));
+      updateVipSelectionUi();
+    });
+  }
+
+  if (btnVipUnselect) {
+    btnVipUnselect.addEventListener('click', () => {
+      vipState.selectedEps.clear();
+      if (vipChkAll) vipChkAll.checked = false;
+      updateVipSelectionUi();
+    });
+  }
+
+  if (btnVipPrevEp) btnVipPrevEp.addEventListener('click', () => playVipEpisode(vipState.playingIdx - 1));
+  if (btnVipNextEp) btnVipNextEp.addEventListener('click', () => playVipEpisode(vipState.playingIdx + 1));
+  if (btnVipOpenFolder) btnVipOpenFolder.addEventListener('click', () => api.vipOpenFolder(vipState.lastSaveDir));
+
+  async function runVipDownload() {
+    const eps = (vipState.series?.episodes || []).filter((e) => vipState.selectedEps.has(e.epNum));
+    if (vipState.platform === 'hongguo' && !eps.length) return [];
+    if (btnVipDownload) btnVipDownload.disabled = true;
+    if (vipProgressFill) vipProgressFill.style.width = '8%';
+    try {
+      const res = await api.vipDownload({
+        platform: vipState.platform,
+        series: vipState.series,
+        episodes: eps,
+        video: vipState.video,
+      });
+      if (!res || !res.ok) {
+        showToast(`ទាញយកបរាជ័យ: ${(res && res.error) || 'Error'}`, 'error', 3600);
+        return [];
+      }
+      vipState.lastFiles = res.files || [];
+      vipState.lastSaveDir = res.saveDir || '';
+      updateVipSelectionUi();
+      showToast(`ទាញយកជោគជ័យ ${vipState.lastFiles.length} វីដេអូ!`, 'success', 3000);
+      return vipState.lastFiles;
+    } finally {
+      updateVipSelectionUi();
+    }
+  }
+
+  if (btnVipDownload) btnVipDownload.addEventListener('click', runVipDownload);
+
+  if (btnVipSendToEditor) {
+    btnVipSendToEditor.addEventListener('click', async () => {
+      let files = vipState.lastFiles;
+      if (!files.length) {
+        files = await runVipDownload();
+      }
+      if (!files.length) return;
+      await addVideoPaths(files);
+      if (vipPreviewVideo) vipPreviewVideo.pause();
+      if (vipModal) vipModal.classList.add('hidden');
+      showToast(`បានបញ្ចូល ${files.length} វីដេអូទៅក្នុង Joko Pro រួចរាល់!`, 'success', 3000);
+    });
+  }
 })();

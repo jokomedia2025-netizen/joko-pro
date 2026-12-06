@@ -29,6 +29,7 @@ foreach ($item in $items) {
 
 $pycache = Join-Path $stage "scripts\__pycache__"
 if (Test-Path $pycache) { Remove-Item $pycache -Recurse -Force }
+Get-ChildItem -Path (Join-Path $stage "src\vip") -Filter "*.jar" -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force
 
 $zipPath = Join-Path $outDir "JokoPro_V$ver.zip"
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
