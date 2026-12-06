@@ -2807,7 +2807,7 @@
     if (!btnOllamaPill || !ollamaPillText) return;
     const on = Boolean(appSettings.ollamaEnabled);
     btnOllamaPill.classList.toggle('active', on);
-    ollamaPillText.textContent = on ? 'បិទបើកគ្មានអ៊ីនធឺណិត: ON' : 'បិទបើកគ្មានអ៊ីនធឺណិត: OFF';
+    ollamaPillText.textContent = on ? 'ប្រើគ្មានអុីធឺណិត: ON' : 'ប្រើគ្មានអុីធឺណិត: OFF';
   }
 
   async function autoConnectOllama() {
