@@ -16,7 +16,8 @@ const {
 } = require('./media');
 
 const GAP_MS = 80;
-const TTS_CONCURRENCY = 5;
+const TTS_CONCURRENCY = 3;
+const TTS_CUE_TIMEOUT_MS = 40000;
 
 let sharedTtsWorker = null;
 
@@ -87,6 +88,7 @@ class EdgeTtsWorker {
       const waiter = this.pending.get(msg.id);
       if (!waiter) return;
       this.pending.delete(msg.id);
+      if (waiter.timer) clearTimeout(waiter.timer);
       if (msg.ok) {
         waiter.resolve({ out: msg.out, skipped: Boolean(msg.skipped) });
       } else {
@@ -103,6 +105,7 @@ class EdgeTtsWorker {
       this.closed = true;
       if (sharedTtsWorker === this) sharedTtsWorker = null;
       for (const [, waiter] of this.pending) {
+        if (waiter.timer) clearTimeout(waiter.timer);
         waiter.reject(new Error(`Edge-TTS worker stopped (code ${code}): ${this.stderr.slice(-400)}`));
       }
       this.pending.clear();
@@ -112,7 +115,17 @@ class EdgeTtsWorker {
   synthesize({ text, voice, rate, pitch = '+0Hz', out }) {
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
-      this.pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        if (!this.pending.has(id)) return;
+        this.pending.delete(id);
+        this.closed = true;
+        if (sharedTtsWorker === this) sharedTtsWorker = null;
+        try {
+          if (!this.proc.killed) this.proc.kill();
+        } catch {}
+        reject(new Error('Edge-TTS cue synthesis timed out'));
+      }, TTS_CUE_TIMEOUT_MS);
+      this.pending.set(id, { resolve, reject, timer });
       const payload = JSON.stringify({ id, text, voice, rate, pitch, out }) + '\n';
       this.proc.stdin.write(payload, 'utf8');
     });
@@ -296,7 +309,7 @@ async function runDubbingPipeline({
       : Promise.resolve(null);
 
     const ttsPromise = (async () => {
-      const worker = getSharedTtsWorker(ttsScript, rootDir);
+      getSharedTtsWorker(ttsScript, rootDir);
       let completedCount = 0;
 
       return await runPool(cues, TTS_CONCURRENCY, async (cue, i) => {
@@ -318,13 +331,25 @@ async function runDubbingPipeline({
           const mp3Path = path.join(jobDir, `cue_${i}_a.mp3`);
           let pcmPath = path.join(jobDir, `cue_${i}_a.pcm`);
 
-          const synthRes = await worker.synthesize({
-            text: cue.text,
-            voice: cue.voice,
-            rate: formatRate(ratePct),
-            pitch: cuePitch,
-            out: mp3Path,
-          });
+          let synthRes;
+          try {
+            synthRes = await getSharedTtsWorker(ttsScript, rootDir).synthesize({
+              text: cue.text,
+              voice: cue.voice,
+              rate: formatRate(ratePct),
+              pitch: cuePitch,
+              out: mp3Path,
+            });
+          } catch {
+            // Respawn fresh worker and retry once if a single cue timed out or worker died
+            synthRes = await getSharedTtsWorker(ttsScript, rootDir).synthesize({
+              text: cue.text,
+              voice: cue.voice,
+              rate: formatRate(ratePct),
+              pitch: cuePitch,
+              out: mp3Path,
+            }).catch(() => ({ skipped: true }));
+          }
 
           if (synthRes.skipped) {
             completedCount++;
@@ -367,13 +392,13 @@ async function runDubbingPipeline({
             if (boostedRate > ratePct) {
               const mp3Retry = path.join(jobDir, `cue_${i}_b.mp3`);
               const pcmRetry = path.join(jobDir, `cue_${i}_b.pcm`);
-              const retryRes = await worker.synthesize({
+              const retryRes = await getSharedTtsWorker(ttsScript, rootDir).synthesize({
                 text: cue.text,
                 voice: cue.voice,
                 rate: formatRate(boostedRate),
                 pitch: cuePitch,
                 out: mp3Retry,
-              });
+              }).catch(() => ({ skipped: true }));
               if (!retryRes.skipped) {
                 let retryAudio = mp3Retry;
                 let retryProfile = profile;

@@ -27,7 +27,7 @@ PRONOUNCEABLE_CJK_RE = re.compile(r"[\u1780-\u17ff\u4e00-\u9fffA-Za-z0-9]")
 STRICT_KEEP_KH_RE = re.compile(r"[^\u1780-\u17ffA-Za-z0-9\s]")
 STRICT_KEEP_CJK_RE = re.compile(r"[^\u1780-\u17ff\u4e00-\u9fffA-Za-z0-9\s]")
 
-MAX_CONCURRENCY = 5
+MAX_CONCURRENCY = 3
 
 _MMS_LOCK = threading.Lock()
 _MMS_INFER_LOCK = threading.Lock()
@@ -113,7 +113,23 @@ def sanitize_tts_text(text: str, strict: bool = False, allow_cjk: bool = False) 
     return re.sub(r"\s+", " ", clean).strip()
 
 
-async def synth_one(text: str, voice: str, rate: str, out_path: str, pitch: str = "+0Hz", retries: int = 4):
+async def _edge_stream_to_bytes(text: str, voice: str, rate: str, pitch: str) -> bytes:
+    comm = edge_tts.Communicate(
+        text=text,
+        voice=voice,
+        rate=rate,
+        pitch=pitch,
+        connect_timeout=8,
+        receive_timeout=12,
+    )
+    buf = bytearray()
+    async for message in comm.stream():
+        if message.get("type") == "audio" and message.get("data"):
+            buf.extend(message["data"])
+    return bytes(buf)
+
+
+async def synth_one(text: str, voice: str, rate: str, out_path: str, pitch: str = "+0Hz", retries: int = 3):
     global _OFFLINE_DETECTED
     allow_cjk = str(voice or "").lower().startswith("zh-")
     pronounce_re = PRONOUNCEABLE_CJK_RE if allow_cjk else PRONOUNCEABLE_KH_RE
@@ -136,7 +152,7 @@ async def synth_one(text: str, voice: str, rate: str, out_path: str, pitch: str 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     last_err = None
     no_audio_only = True
-    backoffs = (0.35, 0.8, 1.5, 2.5)
+    backoffs = (0.25, 0.6, 1.0)
 
     for attempt in range(retries):
         use_rate = rate if attempt < 2 else "+0%"
@@ -145,9 +161,13 @@ async def synth_one(text: str, voice: str, rate: str, out_path: str, pitch: str 
         if not use_text or not pronounce_re.search(use_text):
             return False
         try:
-            comm = edge_tts.Communicate(text=use_text, voice=voice, rate=use_rate, pitch=use_pitch)
-            await asyncio.wait_for(comm.save(out_path), timeout=20.0)
-            if os.path.exists(out_path) and os.path.getsize(out_path) > 200:
+            audio_bytes = await asyncio.wait_for(
+                _edge_stream_to_bytes(use_text, voice, use_rate, use_pitch),
+                timeout=14.0,
+            )
+            if len(audio_bytes) > 200:
+                with open(out_path, "wb") as f:
+                    f.write(audio_bytes)
                 return True
             last_err = RuntimeError("Empty audio output from Edge-TTS")
         except Exception as exc:
@@ -158,18 +178,19 @@ async def synth_one(text: str, voice: str, rate: str, out_path: str, pitch: str 
             if any(k in err_s for k in ("Cannot connect", "getaddrinfo", "NameResolutionError", "ClientConnectorError", "Network is unreachable")):
                 _OFFLINE_DETECTED = True
                 break
-        delay = backoffs[min(attempt, len(backoffs) - 1)] + random.uniform(0.05, 0.25)
+        delay = backoffs[min(attempt, len(backoffs) - 1)] + random.uniform(0.05, 0.2)
         await asyncio.sleep(delay)
 
-    # Offline fallback: Meta MMS-TTS Khmer (load on main thread first to avoid Windows thread-import deadlock)
-    try:
-        if _MMS_MODEL is None:
-            _get_mms_khm()
-        ok = await asyncio.to_thread(_synth_offline_mms_sync, clean_text, voice, rate, pitch, out_path)
-        if ok:
-            return True
-    except Exception:
-        pass
+    # Offline fallback: ONLY when actually offline (never load PyTorch/MMS during online mode)
+    if force_offline or _OFFLINE_DETECTED:
+        try:
+            if _MMS_MODEL is None:
+                _get_mms_khm()
+            ok = await asyncio.to_thread(_synth_offline_mms_sync, clean_text, voice, rate, pitch, out_path)
+            if ok:
+                return True
+        except Exception:
+            pass
 
     if no_audio_only:
         return False
