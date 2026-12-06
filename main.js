@@ -8,7 +8,7 @@ const { runDubbingPipeline, synthesizeSingleCue, shutdownTtsWorker } = require('
 const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
 const { autoTranslateCues, autoTranscribeVideo, checkAiPool, checkOllamaStatus, ensureOllamaRunning, setupOllamaOneClick } = require('./src/auto_ai');
-const { parseVipInput, downloadVipItems } = require('./src/vip/vip_service');
+const { parseVipInput, downloadVipItems, cancelVipTask } = require('./src/vip/vip_service');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -676,6 +676,10 @@ function registerIpc() {
     } catch (err) {
       return { ok: false, error: err.message || 'Download error' };
     }
+  });
+
+  ipcMain.handle('vip:cancel', async () => {
+    return { ok: cancelVipTask() };
   });
 
   ipcMain.handle('vip:openFolder', async (_evt, folderPath) => {

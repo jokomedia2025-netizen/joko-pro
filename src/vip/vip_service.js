@@ -18,6 +18,16 @@ const JRE_ZIP_URL = 'https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64
 let previewServer = null;
 let previewPort = 0;
 let previewCacheDir = path.join(os.tmpdir(), 'joko_vip_preview');
+let activeAbortController = null;
+
+function cancelVipTask() {
+  if (activeAbortController) {
+    try { activeAbortController.abort(); } catch {}
+    activeAbortController = null;
+    return true;
+  }
+  return false;
+}
 
 function sanitizeFilename(name) {
   return String(name || 'file').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || 'file';
@@ -301,28 +311,41 @@ function detectPlatform(inputUrl, hint = 'auto') {
 }
 
 async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress }) {
+  cancelVipTask();
+  activeAbortController = new AbortController();
+  const signal = activeAbortController.signal;
   const mode = detectPlatform(inputUrl, platform);
   const port = await ensurePreviewServer(tempDir);
 
   if (mode === 'douyin') {
     const video = await douyin.parseDouyin(inputUrl);
+    if (signal.aborted) throw new Error('ABORTED');
     const previewUrl = video.playUrl
       ? `http://127.0.0.1:${port}/preview/proxy?url=${encodeURIComponent(video.playUrl)}&referer=${encodeURIComponent('https://www.douyin.com/')}`
       : '';
+    activeAbortController = null;
     return { ok: true, platform: 'douyin', video, previewUrl };
   }
 
   if (mode === 'tiktok') {
     const video = await tiktok.parseTikTok(inputUrl);
+    if (signal.aborted) throw new Error('ABORTED');
     const previewUrl = video.playUrl
       ? `http://127.0.0.1:${port}/preview/proxy?url=${encodeURIComponent(video.playUrl)}&referer=${encodeURIComponent('https://www.tiktok.com/')}`
       : '';
+    activeAbortController = null;
     return { ok: true, platform: 'tiktok', video, previewUrl };
   }
 
   // Hongguo: Ensure Signer + Portable Java (only takes ~10s on very first run, 0ms afterwards)
   await ensureHongguoRuntime({ onProgress }).catch(() => {});
-  const rawSeries = await hongguo.getSeries(inputUrl);
+  if (signal.aborted) throw new Error('ABORTED');
+  const rawSeries = await Promise.race([
+    hongguo.getSeries(inputUrl, { signal }),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('Fetch timed out (25s)')), 25000)),
+  ]);
+  if (signal.aborted) throw new Error('ABORTED');
+  activeAbortController = null;
   const episodes = (rawSeries.vids || []).map((vidId, i) => ({
     epNum: i + 1,
     vidId,
@@ -345,6 +368,9 @@ async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress 
 }
 
 async function downloadVipItems({ platform, series, episodes = [], video = null, downloadsDir, onProgress }) {
+  cancelVipTask();
+  activeAbortController = new AbortController();
+  const signal = activeAbortController.signal;
   fs.mkdirSync(downloadsDir, { recursive: true });
   const savedFiles = [];
 
@@ -382,6 +408,10 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
 
   const total = Math.max(1, episodes.length);
   for (let idx = 0; idx < episodes.length; idx++) {
+    if (signal.aborted) {
+      if (onProgress) onProgress({ percent: Math.round((idx / total) * 100), message: `⏸ បានផ្អាក (${savedFiles.length}/${total} ភាគ)` });
+      return { ok: true, paused: true, files: savedFiles, saveDir };
+    }
     const item = episodes[idx];
     const epNum = item.epNum;
     const vidId = item.vidId;
@@ -405,6 +435,7 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
     savedFiles.push(filePath);
   }
 
+  activeAbortController = null;
   if (onProgress) onProgress({ percent: 100, message: `ទាញយកជោគជ័យ ${savedFiles.length} ភាគ!` });
   return { ok: true, files: savedFiles, saveDir };
 }
@@ -413,5 +444,6 @@ module.exports = {
   ensureHongguoRuntime,
   parseVipInput,
   downloadVipItems,
+  cancelVipTask,
 };
 

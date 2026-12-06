@@ -2958,6 +2958,7 @@
   const vipPlatBtns = Array.from(document.querySelectorAll('.vip-plat-btn'));
   const vipUrlInput = document.getElementById('vipUrlInput');
   const btnVipFetch = document.getElementById('btnVipFetch');
+  const btnVipPause = document.getElementById('btnVipPause');
   const vipSeriesTitle = document.getElementById('vipSeriesTitle');
   const vipSeriesSub = document.getElementById('vipSeriesSub');
   const vipEpGrid = document.getElementById('vipEpGrid');
@@ -2982,6 +2983,8 @@
       urlPh: 'បិទភ្ជាប់ Link ឬ Series ID (Hongguo / Douyin / TikTok)...',
       fetch: '🔍 Fetch EP',
       fetching: '⏳ កំពុងទាញយក...',
+      pause: '⏸ ផ្អាក',
+      paused: '⏸ បានផ្អាក!',
       seriesTitle: 'បញ្ចូល Link ឬ Series ID ខាងលើ រួចចុច Fetch EP',
       seriesSub: 'គាំទ្រ Hongguo (1080p គ្មាន DRM), Douyin (គ្មាន Logo), និង TikTok (HD)',
       rangeBtn: '✓ ជ្រើស',
@@ -3000,6 +3003,8 @@
       urlPh: 'Paste URL or Series ID (Hongguo / Douyin / TikTok)...',
       fetch: '🔍 Fetch EP',
       fetching: '⏳ Fetching...',
+      pause: '⏸ Pause',
+      paused: '⏸ Paused!',
       seriesTitle: 'Enter URL or Series ID above and click Fetch EP',
       seriesSub: 'Supports Hongguo (1080p DRM-free), Douyin (No Watermark), & TikTok (HD)',
       rangeBtn: '✓ Select',
@@ -3025,6 +3030,7 @@
     if (btnVipModal) btnVipModal.textContent = s.pill;
     if (vipUrlInput) vipUrlInput.placeholder = s.urlPh;
     if (btnVipFetch && !btnVipFetch.disabled) btnVipFetch.textContent = s.fetch;
+    if (btnVipPause) btnVipPause.textContent = s.pause;
     if (btnVipUnselect) btnVipUnselect.textContent = s.unselect;
     if (btnVipOpenFolder) btnVipOpenFolder.textContent = s.openFolder;
     if (vipBtnDlText) vipBtnDlText.textContent = s.dlBtn;
@@ -3134,6 +3140,20 @@
     });
   }
 
+  if (btnVipPause) {
+    btnVipPause.addEventListener('click', async () => {
+      const s = getVipStrings();
+      await api.vipCancel();
+      btnVipPause.classList.add('hidden');
+      if (btnVipFetch) {
+        btnVipFetch.disabled = false;
+        btnVipFetch.textContent = s.fetch;
+      }
+      if (vipStatusText) vipStatusText.textContent = s.paused;
+      showToast(s.paused, 'warning', 2200);
+    });
+  }
+
   if (btnVipFetch) {
     btnVipFetch.addEventListener('click', async () => {
       const inputUrl = (vipUrlInput && vipUrlInput.value.trim()) || '';
@@ -3141,13 +3161,16 @@
         showToast('សូមបញ្ចូល Link ឬ Series ID ជាមុនសិន!', 'warning', 2400);
         return;
       }
+      const s = getVipStrings();
       btnVipFetch.disabled = true;
-      btnVipFetch.textContent = '⏳ កំពុងទាញយក...';
+      btnVipFetch.textContent = s.fetching;
+      if (btnVipPause) btnVipPause.classList.remove('hidden');
       if (vipStatusText) vipStatusText.textContent = '⏳ កំពុងភ្ជាប់ និងទាញយកព័ត៌មាន...';
       if (vipProgressFill) vipProgressFill.style.width = '15%';
       try {
         const res = await api.vipParse({ inputUrl, platform: vipPlatform });
         if (!res || !res.ok) {
+          if (res && res.error === 'ABORTED') return;
           showToast(`បរាជ័យ: ${(res && res.error) || 'Unknown error'}`, 'error', 3600);
           if (vipStatusText) vipStatusText.textContent = `❌ ${(res && res.error) || 'Error'}`;
           if (vipProgressFill) vipProgressFill.style.width = '0%';
@@ -3186,7 +3209,8 @@
         if (vipStatusText) vipStatusText.textContent = '✅ ទាញយកបញ្ជីជោគជ័យ!';
       } finally {
         btnVipFetch.disabled = false;
-        btnVipFetch.textContent = '🔍 Fetch EP';
+        btnVipFetch.textContent = getVipStrings().fetch;
+        if (btnVipPause) btnVipPause.classList.add('hidden');
       }
     });
   }
@@ -3220,6 +3244,7 @@
     }
     if (vipState.platform === 'hongguo' && !eps.length) return [];
     if (btnVipDownload) btnVipDownload.disabled = true;
+    if (btnVipPause) btnVipPause.classList.remove('hidden');
     if (vipProgressFill) vipProgressFill.style.width = '8%';
     try {
       const res = await api.vipDownload({
@@ -3237,6 +3262,7 @@
       updateVipSelectionUi();
       return vipState.lastFiles;
     } finally {
+      if (btnVipPause) btnVipPause.classList.add('hidden');
       updateVipSelectionUi();
     }
   }
