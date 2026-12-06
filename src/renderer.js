@@ -835,7 +835,7 @@
 
   // ================= CLEAR LIST =================
   btnClearList.addEventListener('click', () => {
-    if (!videos.length) return;
+    if (!videos.length && !srtCues.length) return;
     if (videos.some((v) => v.status === 'processing')) {
       showToast('កំពុងដំណើរការបញ្ចូលសម្លេង សូមរង់ចាំបន្តិច!', 'warning');
       return;
@@ -843,9 +843,11 @@
     videos = [];
     selectedId = null;
     mergedPreviewItem = null;
+    srtCues = [];
     renderQueue();
+    renderSrtTable();
     loadVideoIntoPlayer(null);
-    showToast('បានសម្អាតបញ្ជីវីដេអូរួចរាល់', 'info', 2200);
+    showToast('បានសម្អាតបញ្ជីវីដេអូ និងតារាង SRT រួចរាល់', 'info', 2200);
   });
 
   // ================= RED CIRCLE 1: VIDEO EDITOR LOGIC =================
