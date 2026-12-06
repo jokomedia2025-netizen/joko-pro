@@ -10,6 +10,7 @@ const DEFAULT_DID = '674474294043561';
 const DEFAULT_IID = '674474294047657';
 
 function findJavaBin() {
+  const jreBase = path.join(os.tmpdir(), 'hongguo-jre');
   const candidates = [
     process.env.JAVA_BIN,
     'E:\\Recover_we\\recovery_hong\\newcode\\jre\\bin\\java.exe',
@@ -22,6 +23,14 @@ function findJavaBin() {
       if (fs.existsSync(c)) return c;
     } catch (_) {}
   }
+  try {
+    if (fs.existsSync(jreBase)) {
+      for (const d of fs.readdirSync(jreBase)) {
+        const j = path.join(jreBase, d, 'bin', 'java.exe');
+        if (fs.existsSync(j)) return j;
+      }
+    }
+  } catch (_) {}
   return 'java';
 }
 

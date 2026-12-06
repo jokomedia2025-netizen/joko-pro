@@ -931,9 +931,18 @@
         <div class="vip-top-bar">
           <div class="vip-platform-tabs" id="vipPlatformTabs">
             <button class="vip-plat-btn active" data-plat="auto">✨ Auto</button>
-            <button class="vip-plat-btn" data-plat="hongguo">🎬 Hongguo</button>
-            <button class="vip-plat-btn" data-plat="douyin">🎵 Douyin</button>
-            <button class="vip-plat-btn" data-plat="tiktok">📱 TikTok</button>
+            <button class="vip-plat-btn" data-plat="hongguo">
+              <svg class="vip-plat-svg" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="hgG" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#FF5E3A"/><stop offset="1" stop-color="#FF2A5F"/></linearGradient></defs><rect width="24" height="24" rx="6" fill="url(#hgG)"/><path d="M9.5 7.5v9l7.5-4.5-7.5-4.5z" fill="#fff"/></svg>
+              <span>Hongguo</span>
+            </button>
+            <button class="vip-plat-btn" data-plat="douyin">
+              <svg class="vip-plat-svg" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="6" fill="#111827"/><path d="M15.8 5.2c.6 1.5 1.7 2.5 3.2 2.8v2.5c-1.2 0-2.3-.4-3.2-1v4.7a4.6 4.6 0 1 1-4.6-4.6c.3 0 .6 0 .9.1v2.6a2 2 0 1 0 1.4 1.9V5.2h2.3z" fill="#25F4EE" transform="translate(-0.7,-0.4)"/><path d="M15.8 5.2c.6 1.5 1.7 2.5 3.2 2.8v2.5c-1.2 0-2.3-.4-3.2-1v4.7a4.6 4.6 0 1 1-4.6-4.6c.3 0 .6 0 .9.1v2.6a2 2 0 1 0 1.4 1.9V5.2h2.3z" fill="#FE2C55" transform="translate(0.7,0.4)"/><path d="M15.8 5.2c.6 1.5 1.7 2.5 3.2 2.8v2.5c-1.2 0-2.3-.4-3.2-1v4.7a4.6 4.6 0 1 1-4.6-4.6c.3 0 .6 0 .9.1v2.6a2 2 0 1 0 1.4 1.9V5.2h2.3z" fill="#fff"/></svg>
+              <span>Douyin</span>
+            </button>
+            <button class="vip-plat-btn" data-plat="tiktok">
+              <svg class="vip-plat-svg" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="6" fill="#000"/><path d="M15.8 5.2c.6 1.5 1.7 2.5 3.2 2.8v2.5c-1.2 0-2.3-.4-3.2-1v4.7a4.6 4.6 0 1 1-4.6-4.6c.3 0 .6 0 .9.1v2.6a2 2 0 1 0 1.4 1.9V5.2h2.3z" fill="#25F4EE" transform="translate(-0.6,-0.5)"/><path d="M15.8 5.2c.6 1.5 1.7 2.5 3.2 2.8v2.5c-1.2 0-2.3-.4-3.2-1v4.7a4.6 4.6 0 1 1-4.6-4.6c.3 0 .6 0 .9.1v2.6a2 2 0 1 0 1.4 1.9V5.2h2.3z" fill="#FE2C55" transform="translate(0.6,0.5)"/><path d="M15.8 5.2c.6 1.5 1.7 2.5 3.2 2.8v2.5c-1.2 0-2.3-.4-3.2-1v4.7a4.6 4.6 0 1 1-4.6-4.6c.3 0 .6 0 .9.1v2.6a2 2 0 1 0 1.4 1.9V5.2h2.3z" fill="#fff"/></svg>
+              <span>TikTok</span>
+            </button>
           </div>
           <div class="vip-url-row">
             <input type="text" id="vipUrlInput" class="vip-url-input" placeholder="បិទភ្ជាប់ Link ឬ Series ID (Hongguo / Douyin / TikTok)..." />
@@ -955,12 +964,6 @@
               <label class="vip-chk-label"><input type="checkbox" id="vipChkSingle" /> <span id="vipLblSingle">Single EP</span></label>
               <label class="vip-chk-label"><input type="checkbox" id="vipChkAll" /> <span id="vipLblAll">All EP</span></label>
               <button class="vip-mini-btn" id="btnVipUnselect">Unselect</button>
-              <div class="vip-range-box">
-                <input type="number" id="vipRangeFrom" class="vip-range-inp" min="1" value="1" />
-                <span>–</span>
-                <input type="number" id="vipRangeTo" class="vip-range-inp" min="1" value="5" />
-                <button class="vip-mini-btn" id="btnVipRangeSelect">✓ ជ្រើស</button>
-              </div>
               <div style="flex:1;"></div>
               <button class="vip-mini-btn" id="btnVipOpenFolder">📂 បើកថត</button>
               <button class="btn-modal-confirm sheen-btn" id="btnVipDownload" style="padding:7px 14px;" disabled><span id="vipBtnDlText">⬇️ ទាញយក</span> (<span id="vipSelCount">0</span>)</button>

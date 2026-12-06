@@ -2964,9 +2964,6 @@
   const vipChkSingle = document.getElementById('vipChkSingle');
   const vipChkAll = document.getElementById('vipChkAll');
   const btnVipUnselect = document.getElementById('btnVipUnselect');
-  const vipRangeFrom = document.getElementById('vipRangeFrom');
-  const vipRangeTo = document.getElementById('vipRangeTo');
-  const btnVipRangeSelect = document.getElementById('btnVipRangeSelect');
   const btnVipOpenFolder = document.getElementById('btnVipOpenFolder');
   const btnVipDownload = document.getElementById('btnVipDownload');
   const vipBtnDlText = document.getElementById('vipBtnDlText');
@@ -3028,7 +3025,6 @@
     if (btnVipModal) btnVipModal.textContent = s.pill;
     if (vipUrlInput) vipUrlInput.placeholder = s.urlPh;
     if (btnVipFetch && !btnVipFetch.disabled) btnVipFetch.textContent = s.fetch;
-    if (btnVipRangeSelect) btnVipRangeSelect.textContent = s.rangeBtn;
     if (btnVipUnselect) btnVipUnselect.textContent = s.unselect;
     if (btnVipOpenFolder) btnVipOpenFolder.textContent = s.openFolder;
     if (vipBtnDlText) vipBtnDlText.textContent = s.dlBtn;
@@ -3200,22 +3196,6 @@
       const eps = vipState.series?.episodes || [];
       vipState.selectedEps.clear();
       if (vipChkAll.checked) eps.forEach((e) => vipState.selectedEps.add(e.epNum));
-      updateVipSelectionUi();
-    });
-  }
-
-  if (btnVipRangeSelect) {
-    btnVipRangeSelect.addEventListener('click', () => {
-      const eps = vipState.series?.episodes || [];
-      if (!eps.length) return;
-      if (vipChkSingle) vipChkSingle.checked = false;
-      const from = Math.max(1, parseInt(vipRangeFrom?.value || '1', 10) || 1);
-      const to = Math.min(eps.length, parseInt(vipRangeTo?.value || String(eps.length), 10) || eps.length);
-      const lo = Math.min(from, to);
-      const hi = Math.max(from, to);
-      vipState.selectedEps.clear();
-      for (let n = lo; n <= hi; n++) vipState.selectedEps.add(n);
-      if (vipChkAll) vipChkAll.checked = vipState.selectedEps.size === eps.length;
       updateVipSelectionUi();
     });
   }

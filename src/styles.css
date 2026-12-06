@@ -6084,7 +6084,10 @@ body {
 }
 
 .vip-plat-btn {
-  padding: 4px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
   border-radius: 999px;
   border: 1px solid rgba(148, 163, 184, 0.25);
   background: rgba(15, 23, 42, 0.65);
@@ -6093,6 +6096,13 @@ body {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.16s ease;
+}
+
+.vip-plat-svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 4px;
 }
 
 .vip-plat-btn.active {

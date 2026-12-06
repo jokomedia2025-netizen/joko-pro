@@ -13,6 +13,7 @@ const douyin = require('./lib/douyin');
 const tiktok = require('./lib/tiktok');
 
 const SIGNER_JAR_URL = 'https://github.com/jokomedia2025-netizen/joko-pro/releases/download/vip-signer-v1/unidbg-sign.jar';
+const JRE_ZIP_URL = 'https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jre/hotspot/normal/eclipse?project=jdk';
 
 let previewServer = null;
 let previewPort = 0;
@@ -31,6 +32,7 @@ function getSignerJarPaths() {
 }
 
 function findJavaExe() {
+  const jreBase = path.join(os.tmpdir(), 'hongguo-jre');
   const candidates = [
     process.env.JAVA_BIN,
     'C:\\Program Files\\Microsoft\\jdk-17.0.14.7-hotspot\\bin\\java.exe',
@@ -42,10 +44,17 @@ function findJavaExe() {
     } catch {}
   }
   try {
+    if (fs.existsSync(jreBase)) {
+      for (const d of fs.readdirSync(jreBase)) {
+        const j = path.join(jreBase, d, 'bin', 'java.exe');
+        if (fs.existsSync(j)) return j;
+      }
+    }
+  } catch {}
+  try {
     execFileSync('java', ['-version'], { windowsHide: true, timeout: 4000, stdio: 'ignore' });
     return 'java';
   } catch {}
-  // Check Program Files Microsoft JDK wildcard
   try {
     const msDir = 'C:\\Program Files\\Microsoft';
     if (fs.existsSync(msDir)) {
@@ -98,7 +107,7 @@ function downloadHttpsFile(url, destPath, onProgress) {
   });
 }
 
-async function ensureHongguoRuntime({ onProgress, allowJavaInstall = false } = {}) {
+async function ensureHongguoRuntime({ onProgress } = {}) {
   const jarDest = path.join(os.tmpdir(), 'hongguo-sign725', 'unidbg-sign.jar');
   const existingJar = getSignerJarPaths().find((p) => fs.existsSync(p));
   if (!existingJar) {
@@ -112,13 +121,29 @@ async function ensureHongguoRuntime({ onProgress, allowJavaInstall = false } = {
   }
 
   let javaExe = findJavaExe();
+  if (!javaExe) {
+    const jreDir = path.join(os.tmpdir(), 'hongguo-jre');
+    const jreZip = path.join(jreDir, 'jre17.zip');
+    fs.mkdirSync(jreDir, { recursive: true });
+    if (onProgress) onProgress('កំពុងទាញយក Portable Java 17 (42MB · តែ ១ ដងដំបូង)...');
+    await downloadHttpsFile(JRE_ZIP_URL, jreZip, (pct) => {
+      if (onProgress) onProgress(`កំពុងទាញយក Portable Java 17... ${pct}%`);
+    });
+    if (onProgress) onProgress('កំពុងពន្លា Portable Java 17...');
+    await new Promise((resolve, reject) => {
+      const ps = `Expand-Archive -LiteralPath '${jreZip.replace(/'/g, "''")}' -DestinationPath '${jreDir.replace(/'/g, "''")}' -Force`;
+      const p = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true });
+      p.on('error', reject);
+      p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`JRE extract failed (${code})`))));
+    });
+    try { fs.rmSync(jreZip, { force: true }); } catch {}
+    javaExe = findJavaExe();
+  }
   if (javaExe) {
     process.env.JAVA_BIN = javaExe;
-  } else if (allowJavaInstall) {
-    if (onProgress) onProgress('សូមដំឡើង Java 17 ឬរង់ចាំបន្តិច...');
   }
   return {
-    ok: Boolean(getSignerJarPaths().some((p) => fs.existsSync(p))),
+    ok: Boolean(javaExe) && Boolean(getSignerJarPaths().some((p) => fs.existsSync(p))),
     hasJava: Boolean(javaExe),
     hasJar: Boolean(getSignerJarPaths().some((p) => fs.existsSync(p))),
   };
@@ -295,7 +320,8 @@ async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress 
     return { ok: true, platform: 'tiktok', video, previewUrl };
   }
 
-  // Hongguo: Fetch episode list immediately without blocking on Java/winget
+  // Hongguo: Ensure Signer + Portable Java (only takes ~10s on very first run, 0ms afterwards)
+  await ensureHongguoRuntime({ onProgress }).catch(() => {});
   const rawSeries = await hongguo.getSeries(inputUrl);
   const episodes = (rawSeries.vids || []).map((vidId, i) => ({
     epNum: i + 1,
