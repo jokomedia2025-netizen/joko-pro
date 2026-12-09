@@ -81,6 +81,7 @@ contextBridge.exposeInMainWorld('joko', {
   vipParse: (payload) => ipcRenderer.invoke('vip:parse', payload),
   vipDownload: (payload) => ipcRenderer.invoke('vip:download', payload),
   vipCancel: () => ipcRenderer.invoke('vip:cancel'),
+  vipRednoteLogin: () => ipcRenderer.invoke('vip:rednoteLogin'),
   vipOpenFolder: (folderPath) => ipcRenderer.invoke('vip:openFolder', folderPath),
   onVipProgress: (cb) => {
     const handler = (_e, data) => cb(data);

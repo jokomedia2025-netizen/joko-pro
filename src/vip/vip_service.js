@@ -287,6 +287,39 @@ async function ensurePreviewServer(tempDir) {
           return res.end(buf);
         }
 
+        if (u.pathname === '/preview/rednote') {
+          const noteUrl = u.searchParams.get('noteUrl') || '';
+          const noteId = u.searchParams.get('noteId') || '';
+          let mp4Url = u.searchParams.get('mp4Url') || '';
+          if (!mp4Url) {
+            const resolved = await runRednoteBridge([
+              '--mode', 'resolve',
+              '--url', noteUrl,
+              '--note-id', noteId,
+              '--profile-dir', getRednoteProfileDir(),
+            ]);
+            mp4Url = resolved?.mp4Url || '';
+          }
+          if (!mp4Url) {
+            res.writeHead(404);
+            return res.end('RedNote stream not found');
+          }
+          const headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            Referer: 'https://www.xiaohongshu.com/',
+          };
+          if (req.headers.range) headers.Range = req.headers.range;
+          const cdnRes = await fetch(mp4Url, { headers, redirect: 'follow' });
+          const outHeaders = { 'Access-Control-Allow-Origin': '*' };
+          for (const k of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+            const v = cdnRes.headers.get(k);
+            if (v) outHeaders[k] = v;
+          }
+          res.writeHead(cdnRes.status, outHeaders);
+          const buf = Buffer.from(await cdnRes.arrayBuffer());
+          return res.end(buf);
+        }
+
         res.writeHead(404);
         res.end('Not found');
       } catch (err) {
@@ -302,11 +335,62 @@ async function ensurePreviewServer(tempDir) {
   return previewPort;
 }
 
+function getRednoteProfileDir(tempDir) {
+  const base = tempDir || path.join(__dirname, '..', '..', 'temp');
+  return path.join(base, 'rednote_profile');
+}
+
+function runRednoteBridge(args, { onProgress, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const scriptPath = path.join(__dirname, '..', '..', 'scripts', 'rednote_bridge.py');
+    const proc = spawn('python', [scriptPath, ...args], {
+      windowsHide: false,
+      env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
+    });
+    let stdout = '';
+    let stderr = '';
+    if (signal) {
+      const onAbort = () => {
+        try { proc.kill(); } catch {}
+        reject(new Error('ABORTED'));
+      };
+      if (signal.aborted) return onAbort();
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    proc.stdout.on('data', (d) => {
+      const s = d.toString();
+      stdout += s;
+      for (const line of s.split(/\r?\n/)) {
+        if (line.startsWith('PROGRESS:') && onProgress) {
+          onProgress(line.slice(9).trim());
+        }
+      }
+    });
+    proc.stderr.on('data', (d) => { stderr += d.toString(); });
+    proc.on('error', reject);
+    proc.on('close', (code) => {
+      const lines = stdout.trim().split(/\r?\n/).filter((l) => l.trim().startsWith('{'));
+      if (lines.length) {
+        try {
+          return resolve(JSON.parse(lines[lines.length - 1]));
+        } catch {}
+      }
+      if (code !== 0) reject(new Error(stderr.slice(-300) || `RedNote exit ${code}`));
+      else reject(new Error('RedNote returned empty output'));
+    });
+  });
+}
+
+async function loginRednote({ tempDir } = {}) {
+  return runRednoteBridge(['--mode', 'login', '--profile-dir', getRednoteProfileDir(tempDir)]);
+}
+
 function detectPlatform(inputUrl, hint = 'auto') {
   if (hint && hint !== 'auto') return hint;
   const s = String(inputUrl || '').trim();
   if (/tiktok\.com/i.test(s)) return 'tiktok';
   if (/douyin\.com|iesdouyin\.com/i.test(s)) return 'douyin';
+  if (/xiaohongshu\.com|xhslink\.com|rednote\.com/i.test(s) || /^[a-f0-9]{24}$/i.test(s)) return 'rednote';
   return 'hongguo';
 }
 
@@ -335,6 +419,29 @@ async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress 
       : '';
     activeAbortController = null;
     return { ok: true, platform: 'tiktok', video, previewUrl };
+  }
+
+  if (mode === 'rednote') {
+    const rnRes = await runRednoteBridge(
+      ['--mode', 'parse', '--url', inputUrl, '--profile-dir', getRednoteProfileDir(tempDir), '--limit', '40'],
+      { onProgress, signal }
+    );
+    activeAbortController = null;
+    if (!rnRes || !rnRes.ok) {
+      throw new Error((rnRes && rnRes.error) || 'RedNote parse failed');
+    }
+    const series = {
+      id: 'rednote',
+      title: rnRes.title || 'RedNote Videos',
+      author: rnRes.author || 'RedNote',
+      episodes: rnRes.items || [],
+    };
+    return {
+      ok: true,
+      platform: 'rednote',
+      series,
+      previewBaseUrl: `http://127.0.0.1:${port}/preview/rednote`,
+    };
   }
 
   // Hongguo: Ensure Signer + Portable Java (only takes ~10s on very first run, 0ms afterwards)
@@ -400,6 +507,55 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
     return { ok: true, files: savedFiles, saveDir: subDir };
   }
 
+  if (platform === 'rednote') {
+    const saveDir = path.join(downloadsDir, 'RedNote');
+    fs.mkdirSync(saveDir, { recursive: true });
+    const total = Math.max(1, episodes.length);
+    for (let idx = 0; idx < episodes.length; idx++) {
+      if (signal.aborted) {
+        if (onProgress) onProgress({ percent: Math.round((idx / total) * 100), message: `⏸ បានផ្អាក (${savedFiles.length}/${total})` });
+        return { ok: true, paused: true, files: savedFiles, saveDir };
+      }
+      const item = episodes[idx];
+      const epNum = item.epNum || idx + 1;
+      const safeTitle = sanitizeFilename((item.title || `RN_${epNum}`).slice(0, 42));
+      const filePath = path.join(saveDir, `RN_${String(epNum).padStart(3, '0')}_${safeTitle}.mp4`);
+      const pct = Math.round((idx / total) * 95);
+      if (fs.existsSync(filePath) && fs.statSync(filePath).size > 10000) {
+        if (onProgress) onProgress({ percent: pct, message: `RedNote #${epNum} មានរួចហើយ (${idx + 1}/${total})` });
+        savedFiles.push(filePath);
+        continue;
+      }
+      if (onProgress) onProgress({ percent: pct, message: `កំពុងទាញយក RedNote #${epNum} (${idx + 1}/${total})...` });
+      let mp4Url = item.mp4Url || '';
+      if (!mp4Url) {
+        const resolved = await runRednoteBridge([
+          '--mode', 'resolve',
+          '--url', item.noteUrl || '',
+          '--note-id', String(item.vidId || ''),
+          '--profile-dir', getRednoteProfileDir(),
+        ], { signal });
+        mp4Url = resolved?.mp4Url || '';
+      }
+      if (!mp4Url) continue;
+      const res = await fetch(mp4Url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Referer: 'https://www.xiaohongshu.com/',
+        },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(120000),
+      });
+      if (!res.ok) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      await fsp.writeFile(filePath, buf);
+      savedFiles.push(filePath);
+    }
+    activeAbortController = null;
+    if (onProgress) onProgress({ percent: 100, message: `ទាញយក RedNote ជោគជ័យ ${savedFiles.length} វីដេអូ!` });
+    return { ok: true, files: savedFiles, saveDir };
+  }
+
   // Hongguo batch download + CENC decryption
   await ensureHongguoRuntime({ onProgress: (msg) => onProgress && onProgress({ percent: 5, message: msg }) });
   const safeFolder = sanitizeFilename(series?.title || series?.id || 'Hongguo');
@@ -445,5 +601,6 @@ module.exports = {
   parseVipInput,
   downloadVipItems,
   cancelVipTask,
+  loginRednote,
 };
 

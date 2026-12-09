@@ -2961,6 +2961,7 @@
   const vipUrlInput = document.getElementById('vipUrlInput');
   const btnVipFetch = document.getElementById('btnVipFetch');
   const btnVipPause = document.getElementById('btnVipPause');
+  const btnVipRednoteLogin = document.getElementById('btnVipRednoteLogin');
   const vipSeriesTitle = document.getElementById('vipSeriesTitle');
   const vipSeriesSub = document.getElementById('vipSeriesSub');
   const vipEpGrid = document.getElementById('vipEpGrid');
@@ -2982,13 +2983,13 @@
   const VIP_I18N = {
     km: {
       pill: '🎬 VIP Video',
-      urlPh: 'បិទភ្ជាប់ Link ឬ Series ID (Hongguo / Douyin / TikTok)...',
+      urlPh: 'បិទភ្ជាប់ Link ឬ Series ID (Hongguo / Douyin / TikTok / RedNote)...',
       fetch: '🔍 Fetch EP',
       fetching: '⏳ កំពុងទាញយក...',
       pause: '⏸ ផ្អាក',
       paused: '⏸ បានផ្អាក!',
       seriesTitle: 'បញ្ចូល Link ឬ Series ID ខាងលើ រួចចុច Fetch EP',
-      seriesSub: 'គាំទ្រ Hongguo (1080p គ្មាន DRM), Douyin (គ្មាន Logo), និង TikTok (HD)',
+      seriesSub: 'គាំទ្រ Hongguo, Douyin, TikTok និង RedNote (ទោល ឬ Profile)',
       rangeBtn: '✓ ជ្រើស',
       unselect: 'Unselect',
       openFolder: '📂 បើកថត',
@@ -3002,13 +3003,13 @@
     },
     en: {
       pill: '🎬 VIP Video',
-      urlPh: 'Paste URL or Series ID (Hongguo / Douyin / TikTok)...',
+      urlPh: 'Paste URL or Series ID (Hongguo / Douyin / TikTok / RedNote)...',
       fetch: '🔍 Fetch EP',
       fetching: '⏳ Fetching...',
       pause: '⏸ Pause',
       paused: '⏸ Paused!',
       seriesTitle: 'Enter URL or Series ID above and click Fetch EP',
-      seriesSub: 'Supports Hongguo (1080p DRM-free), Douyin (No Watermark), & TikTok (HD)',
+      seriesSub: 'Supports Hongguo, Douyin, TikTok, and RedNote (Single or Profile)',
       rangeBtn: '✓ Select',
       unselect: 'Unselect',
       openFolder: '📂 Open Folder',
@@ -3075,7 +3076,9 @@
     if (!vipState.series || !vipState.series.episodes[idx]) return;
     vipState.playingIdx = idx;
     const ep = vipState.series.episodes[idx];
-    const url = `${vipState.previewBaseUrl}?seriesId=${encodeURIComponent(vipState.series.id)}&vidId=${encodeURIComponent(ep.vidId || '')}&epNum=${encodeURIComponent(ep.epNum)}`;
+    const url = vipState.platform === 'rednote'
+      ? `${vipState.previewBaseUrl}?noteUrl=${encodeURIComponent(ep.noteUrl || '')}&noteId=${encodeURIComponent(ep.vidId || '')}&mp4Url=${encodeURIComponent(ep.mp4Url || '')}`
+      : `${vipState.previewBaseUrl}?seriesId=${encodeURIComponent(vipState.series.id)}&vidId=${encodeURIComponent(ep.vidId || '')}&epNum=${encodeURIComponent(ep.epNum)}`;
     if (vipPlayerEmpty) vipPlayerEmpty.style.display = 'none';
     if (vipPreviewVideo) {
       vipPreviewVideo.src = url;
@@ -3142,6 +3145,25 @@
     });
   }
 
+  if (btnVipRednoteLogin) {
+    btnVipRednoteLogin.addEventListener('click', async () => {
+      btnVipRednoteLogin.disabled = true;
+      btnVipRednoteLogin.textContent = '⏳ កំពុងបើក Browser...';
+      showToast('សូម Login / ស្កេន QR RedNote រួចបិទផ្ទាំង Browser ដើម្បីរក្សាទុក!', 'info', 5000);
+      try {
+        const res = await api.vipRednoteLogin();
+        if (res && res.ok) {
+          showToast('បានរក្សាទុក Login RedNote ជោគជ័យ!', 'success', 3000);
+        } else {
+          showToast(`Login RedNote បរាជ័យ: ${(res && res.error) || 'Error'}`, 'error', 3600);
+        }
+      } finally {
+        btnVipRednoteLogin.disabled = false;
+        btnVipRednoteLogin.textContent = '🔑 Login RedNote';
+      }
+    });
+  }
+
   if (btnVipPause) {
     btnVipPause.addEventListener('click', async () => {
       const s = getVipStrings();
@@ -3188,9 +3210,10 @@
           lastFiles: [],
           lastSaveDir: '',
         };
-        if (res.platform === 'hongguo' && res.series) {
+        if ((res.platform === 'hongguo' || res.platform === 'rednote') && res.series) {
           if (vipSeriesTitle) vipSeriesTitle.textContent = res.series.title || `Series ${res.series.id}`;
-          if (vipSeriesSub) vipSeriesSub.textContent = `Hongguo · ${res.series.episodes.length} ភាគ · ${res.series.author || ''}`;
+          const labelPlat = res.platform === 'rednote' ? 'RedNote' : 'Hongguo';
+          if (vipSeriesSub) vipSeriesSub.textContent = `${labelPlat} · ${res.series.episodes.length} ភាគ · ${res.series.author || ''}`;
           if (res.series.episodes.length) {
             vipState.selectedEps.add(res.series.episodes[0].epNum);
           }
@@ -3240,11 +3263,11 @@
 
   async function runVipDownload({ usePlayingFallback = false } = {}) {
     let eps = (vipState.series?.episodes || []).filter((e) => vipState.selectedEps.has(e.epNum));
-    if (vipState.platform === 'hongguo' && !eps.length && usePlayingFallback && vipState.playingIdx >= 0) {
+    if ((vipState.platform === 'hongguo' || vipState.platform === 'rednote') && !eps.length && usePlayingFallback && vipState.playingIdx >= 0) {
       const curEp = vipState.series?.episodes?.[vipState.playingIdx];
       if (curEp) eps = [curEp];
     }
-    if (vipState.platform === 'hongguo' && !eps.length) return [];
+    if ((vipState.platform === 'hongguo' || vipState.platform === 'rednote') && !eps.length) return [];
     if (btnVipDownload) btnVipDownload.disabled = true;
     if (btnVipPause) btnVipPause.classList.remove('hidden');
     if (vipProgressFill) vipProgressFill.style.width = '8%';
