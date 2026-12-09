@@ -82,7 +82,10 @@ def extract_best_video_url(note_card: dict):
             })
     if not candidates:
         return None, ""
-    best = max(candidates, key=lambda c: (c["short"], c["codec_rank"], c["br"]))
+    # Prefer H.264 (codec_rank >= 4) so Electron <video> plays smoothly without spinning on H.265
+    h264_pool = [c for c in candidates if c["codec_rank"] >= 4]
+    pool = h264_pool if h264_pool else candidates
+    best = max(pool, key=lambda c: (c["short"], c["codec_rank"], c["br"]))
     return best["url"], best["label"]
 
 

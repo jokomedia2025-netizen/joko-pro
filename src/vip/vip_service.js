@@ -77,12 +77,15 @@ function getRednoteWorker() {
   return proc;
 }
 
-function resolveRednoteUrl(noteUrl, noteId) {
+let rednoteUserWaiters = 0;
+
+function resolveRednoteUrl(noteUrl, noteId, { priority = false } = {}) {
   const key = String(noteId || noteUrl || '');
   if (rednoteUrlCache.has(key)) return Promise.resolve(rednoteUrlCache.get(key));
   if (rednoteResolveInflight.has(key)) return rednoteResolveInflight.get(key);
 
-  const task = rednoteWorkerQueue.then(() => new Promise((resolve, reject) => {
+  if (priority) rednoteUserWaiters++;
+  const runTask = () => new Promise((resolve, reject) => {
     if (rednoteUrlCache.has(key)) return resolve(rednoteUrlCache.get(key));
     const proc = getRednoteWorker();
     const id = rednoteWorkerNextId++;
@@ -102,7 +105,13 @@ function resolveRednoteUrl(noteUrl, noteId) {
       },
     });
     proc.stdin.write(JSON.stringify({ id, url: noteUrl, noteId }) + '\n', 'utf8');
-  })).finally(() => {
+  });
+
+  const task = rednoteWorkerQueue.then(async () => {
+    if (!priority && rednoteUserWaiters > 0) return '';
+    return runTask();
+  }).finally(() => {
+    if (priority) rednoteUserWaiters = Math.max(0, rednoteUserWaiters - 1);
     rednoteResolveInflight.delete(key);
   });
 
@@ -385,7 +394,7 @@ async function ensurePreviewServer(tempDir) {
           const noteId = u.searchParams.get('noteId') || '';
           let mp4Url = u.searchParams.get('mp4Url') || rednoteUrlCache.get(noteId) || '';
           if (!mp4Url) {
-            mp4Url = await resolveRednoteUrl(noteUrl, noteId);
+            mp4Url = await resolveRednoteUrl(noteUrl, noteId, { priority: true });
           }
           if (!mp4Url) {
             res.writeHead(404);
@@ -534,11 +543,11 @@ async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress 
     for (const it of items) {
       if (it.mp4Url && it.vidId) rednoteUrlCache.set(String(it.vidId), it.mp4Url);
     }
-    // Pre-resolve first 8 episodes in background using ONE persistent Chrome worker so preview clicks are instant!
+    // Pre-resolve only EP 1..3 in background so user clicks on any episode never wait in a long queue
     setTimeout(() => {
-      items.slice(0, 8).forEach((it) => {
-        if (!it.mp4Url && it.noteUrl && it.vidId) {
-          resolveRednoteUrl(it.noteUrl, String(it.vidId)).catch(() => {});
+      items.slice(0, 3).forEach((it) => {
+        if (!it.mp4Url && it.noteUrl && it.vidId && rednoteUserWaiters === 0) {
+          resolveRednoteUrl(it.noteUrl, String(it.vidId), { priority: false }).catch(() => {});
         }
       });
     }, 300);
