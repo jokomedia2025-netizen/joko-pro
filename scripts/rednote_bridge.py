@@ -186,37 +186,40 @@ def resolve_single_note(page, note_url: str, note_id: str = ""):
     }
 
 
-def has_rednote_session(ctx) -> bool:
+def is_page_logged_in(page) -> bool:
     try:
-        for c in ctx.cookies():
-            if c.get("name") == "web_session" and c.get("value"):
-                return True
+        return bool(page.evaluate("() => Boolean(window.__INITIAL_STATE__?.user?.loggedIn)"))
     except Exception:
-        pass
-    return False
+        return False
 
 
 def ensure_logged_in_if_needed(p, profile_dir: str, target_url: str):
     ctx = launch_persistent(p, profile_dir, headless=True)
-    if has_rednote_session(ctx):
-        return ctx
+    page = ctx.pages[0] if ctx.pages else ctx.new_page()
+    try:
+        page.goto("https://www.rednote.com/explore", wait_until="domcontentloaded", timeout=20000)
+        page.wait_for_timeout(1200)
+        if is_page_logged_in(page):
+            return ctx
+    except Exception:
+        pass
     try:
         ctx.close()
     except Exception:
         pass
-    # Not logged in yet -> open visible Chrome once, wait until web_session appears, then continue automatically!
+    # Not logged in yet -> open visible Chrome once, wait until loggedIn === true, then continue automatically!
     print("PROGRESS:សូម Login RedNote ១ ដង (វានឹងបន្តទាញយកស្វ័យប្រវត្តិ)...", flush=True)
     ctx_vis = launch_persistent(p, profile_dir, headless=False)
-    page = ctx_vis.pages[0] if ctx_vis.pages else ctx_vis.new_page()
-    page.goto(target_url, wait_until="domcontentloaded", timeout=35000)
+    vpage = ctx_vis.pages[0] if ctx_vis.pages else ctx_vis.new_page()
+    vpage.goto(target_url, wait_until="domcontentloaded", timeout=35000)
     for _ in range(180):  # up to 3 minutes
-        if has_rednote_session(ctx_vis):
-            page.wait_for_timeout(1200)
-            break
         try:
-            if page.is_closed():
+            if vpage.is_closed():
                 break
-            page.wait_for_timeout(1000)
+            if "/login" not in (vpage.url or "").lower() and is_page_logged_in(vpage):
+                vpage.wait_for_timeout(1500)
+                break
+            vpage.wait_for_timeout(1000)
         except Exception:
             break
     try:
@@ -298,6 +301,47 @@ def run_parse(raw_url: str, profile_dir: str, limit: int = 30):
             page.on("response", on_profile_resp)
             page.goto(target_url, wait_until="domcontentloaded", timeout=35000)
             page.wait_for_timeout(3000)
+
+            # Also collect initial SSR notes from window.__INITIAL_STATE__.user.notes
+            try:
+                ssr_items = page.evaluate("""() => {
+                    const u = window.__INITIAL_STATE__?.user;
+                    const raw = u?.notes?._rawValue || u?.notes?.value || u?.notes || [];
+                    const out = [];
+                    for (const grp of (Array.isArray(raw) ? raw : [])) {
+                        if (!Array.isArray(grp)) continue;
+                        for (const item of grp) {
+                            const nc = item?.noteCard || item;
+                            const nid = item?.id || nc?.noteId || nc?.note_id || '';
+                            if (!nid) continue;
+                            out.push({
+                                id: String(nid),
+                                type: nc?.type || 'video',
+                                title: (nc?.displayTitle || nc?.display_title || '').trim(),
+                                xsec: item?.xsecToken || nc?.xsecToken || nc?.xsec_token || ''
+                            });
+                        }
+                    }
+                    return out;
+                }""")
+                for it in (ssr_items or []):
+                    nid = it.get("id")
+                    if not nid or nid in seen or it.get("type") != "video":
+                        continue
+                    seen.add(nid)
+                    xsec = it.get("xsec", "")
+                    u = f"https://www.rednote.com/explore/{nid}"
+                    if xsec:
+                        u += f"?xsec_token={xsec}&xsec_source=pc_user"
+                    harvested.append({
+                        "epNum": len(harvested) + 1,
+                        "vidId": nid,
+                        "title": it.get("title") or f"EP {len(harvested) + 1}",
+                        "noteUrl": u,
+                        "mp4Url": "",
+                    })
+            except Exception:
+                pass
 
             stagnant = 0
             last_n = len(harvested)
