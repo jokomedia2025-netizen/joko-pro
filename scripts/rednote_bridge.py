@@ -424,9 +424,49 @@ def run_resolve_batch(items_json: str, profile_dir: str):
     print(json.dumps({"ok": True, "urls": results}, ensure_ascii=False), flush=True)
 
 
+def run_worker(profile_dir: str):
+    ensure_playwright()
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        ctx = launch_persistent(p, profile_dir, headless=True)
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        print(json.dumps({"ready": True}), flush=True)
+        try:
+            while True:
+                raw = sys.stdin.readline()
+                if not raw:
+                    break
+                line = raw.strip()
+                if not line:
+                    continue
+                try:
+                    req = json.loads(line)
+                except Exception:
+                    continue
+                if req.get("cmd") == "quit":
+                    break
+                req_id = req.get("id")
+                nurl = req.get("url") or ""
+                nid = str(req.get("noteId") or "")
+                try:
+                    info = resolve_single_note(page, nurl, nid)
+                    if info and info.get("mp4Url"):
+                        print(json.dumps({"id": req_id, "ok": True, "mp4Url": info["mp4Url"]}), flush=True)
+                    else:
+                        print(json.dumps({"id": req_id, "ok": False, "error": "Not found"}), flush=True)
+                except Exception as exc:
+                    print(json.dumps({"id": req_id, "ok": False, "error": str(exc)}), flush=True)
+        finally:
+            try:
+                ctx.close()
+            except Exception:
+                pass
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", required=True, choices=["login", "parse", "resolve", "resolve-batch"])
+    parser.add_argument("--mode", required=True, choices=["login", "parse", "resolve", "resolve-batch", "worker"])
     parser.add_argument("--url", default="")
     parser.add_argument("--note-id", default="")
     parser.add_argument("--items-json", default="[]")
@@ -442,6 +482,8 @@ def main():
         run_resolve(args.url, args.note_id, args.profile_dir)
     elif args.mode == "resolve-batch":
         run_resolve_batch(args.items_json, args.profile_dir)
+    elif args.mode == "worker":
+        run_worker(args.profile_dir)
 
 
 if __name__ == "__main__":

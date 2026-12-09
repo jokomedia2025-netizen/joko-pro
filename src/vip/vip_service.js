@@ -21,6 +21,95 @@ let previewPort = 0;
 let previewCacheDir = path.join(os.tmpdir(), 'joko_vip_preview');
 let activeAbortController = null;
 const rednoteUrlCache = new Map();
+const rednoteResolveInflight = new Map();
+let rednoteWorkerProc = null;
+let rednoteWorkerNextId = 1;
+const rednoteWorkerPending = new Map();
+let rednoteWorkerQueue = Promise.resolve();
+
+function stopRednoteWorker() {
+  if (rednoteWorkerProc) {
+    try { rednoteWorkerProc.kill(); } catch {}
+    rednoteWorkerProc = null;
+  }
+  for (const [, w] of rednoteWorkerPending) {
+    w.reject(new Error('Worker stopped'));
+  }
+  rednoteWorkerPending.clear();
+}
+
+function getRednoteWorker() {
+  if (rednoteWorkerProc && !rednoteWorkerProc.killed && rednoteWorkerProc.exitCode === null) {
+    return rednoteWorkerProc;
+  }
+  const scriptPath = path.join(__dirname, '..', '..', 'scripts', 'rednote_bridge.py');
+  const proc = spawn('python', [scriptPath, '--mode', 'worker', '--profile-dir', getRednoteProfileDir()], {
+    windowsHide: true,
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  let buf = '';
+  proc.stdout.on('data', (chunk) => {
+    buf += chunk.toString();
+    const lines = buf.split(/\r?\n/);
+    buf = lines.pop() || '';
+    for (const line of lines) {
+      if (!line.trim().startsWith('{')) continue;
+      try {
+        const msg = JSON.parse(line);
+        if (msg.id && rednoteWorkerPending.has(msg.id)) {
+          const w = rednoteWorkerPending.get(msg.id);
+          rednoteWorkerPending.delete(msg.id);
+          if (msg.ok && msg.mp4Url) w.resolve(msg.mp4Url);
+          else w.reject(new Error(msg.error || 'Resolve failed'));
+        }
+      } catch {}
+    }
+  });
+  proc.on('close', () => {
+    if (rednoteWorkerProc === proc) rednoteWorkerProc = null;
+    for (const [, w] of rednoteWorkerPending) {
+      w.reject(new Error('RedNote worker closed'));
+    }
+    rednoteWorkerPending.clear();
+  });
+  rednoteWorkerProc = proc;
+  return proc;
+}
+
+function resolveRednoteUrl(noteUrl, noteId) {
+  const key = String(noteId || noteUrl || '');
+  if (rednoteUrlCache.has(key)) return Promise.resolve(rednoteUrlCache.get(key));
+  if (rednoteResolveInflight.has(key)) return rednoteResolveInflight.get(key);
+
+  const task = rednoteWorkerQueue.then(() => new Promise((resolve, reject) => {
+    if (rednoteUrlCache.has(key)) return resolve(rednoteUrlCache.get(key));
+    const proc = getRednoteWorker();
+    const id = rednoteWorkerNextId++;
+    const timer = setTimeout(() => {
+      rednoteWorkerPending.delete(id);
+      reject(new Error('RedNote resolve timeout'));
+    }, 25000);
+    rednoteWorkerPending.set(id, {
+      resolve: (url) => {
+        clearTimeout(timer);
+        if (url && key) rednoteUrlCache.set(key, url);
+        resolve(url);
+      },
+      reject: (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    });
+    proc.stdin.write(JSON.stringify({ id, url: noteUrl, noteId }) + '\n', 'utf8');
+  })).finally(() => {
+    rednoteResolveInflight.delete(key);
+  });
+
+  rednoteWorkerQueue = task.catch(() => {});
+  rednoteResolveInflight.set(key, task);
+  return task;
+}
 
 function cancelVipTask() {
   if (activeAbortController) {
@@ -296,14 +385,7 @@ async function ensurePreviewServer(tempDir) {
           const noteId = u.searchParams.get('noteId') || '';
           let mp4Url = u.searchParams.get('mp4Url') || rednoteUrlCache.get(noteId) || '';
           if (!mp4Url) {
-            const resolved = await runRednoteBridge([
-              '--mode', 'resolve',
-              '--url', noteUrl,
-              '--note-id', noteId,
-              '--profile-dir', getRednoteProfileDir(),
-            ]);
-            mp4Url = resolved?.mp4Url || '';
-            if (mp4Url && noteId) rednoteUrlCache.set(noteId, mp4Url);
+            mp4Url = await resolveRednoteUrl(noteUrl, noteId);
           }
           if (!mp4Url) {
             res.writeHead(404);
@@ -314,7 +396,9 @@ async function ensurePreviewServer(tempDir) {
             Referer: 'https://www.xiaohongshu.com/',
           };
           if (req.headers.range) headers.Range = req.headers.range;
-          const cdnRes = await fetch(mp4Url, { headers, redirect: 'follow' });
+          const ac = new AbortController();
+          req.on('close', () => { try { ac.abort(); } catch {} });
+          const cdnRes = await fetch(mp4Url, { headers, redirect: 'follow', signal: ac.signal });
           const outHeaders = { 'Access-Control-Allow-Origin': '*' };
           for (const k of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
             const v = cdnRes.headers.get(k);
@@ -389,7 +473,8 @@ function runRednoteBridge(args, { onProgress, signal } = {}) {
 }
 
 async function loginRednote({ tempDir } = {}) {
-  return runRednoteBridge(['--mode', 'login', '--profile-dir', getRednoteProfileDir(tempDir)]);
+  stopRednoteWorker();
+  return runRednoteBridge(['--mode', 'login', '--profile-dir', getRednoteProfileDir()]);
 }
 
 function detectPlatform(inputUrl, hint = 'auto') {
@@ -429,6 +514,7 @@ async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress 
   }
 
   if (mode === 'rednote') {
+    stopRednoteWorker();
     const rnRes = await runRednoteBridge(
       ['--mode', 'parse', '--url', inputUrl, '--profile-dir', getRednoteProfileDir(), '--limit', '100'],
       { onProgress, signal }
@@ -437,11 +523,23 @@ async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress 
     if (!rnRes || !rnRes.ok) {
       throw new Error((rnRes && rnRes.error) || 'RedNote parse failed');
     }
+    const items = rnRes.items || [];
+    for (const it of items) {
+      if (it.mp4Url && it.vidId) rednoteUrlCache.set(String(it.vidId), it.mp4Url);
+    }
+    // Pre-resolve first 8 episodes in background using ONE persistent Chrome worker so preview clicks are instant!
+    setTimeout(() => {
+      items.slice(0, 8).forEach((it) => {
+        if (!it.mp4Url && it.noteUrl && it.vidId) {
+          resolveRednoteUrl(it.noteUrl, String(it.vidId)).catch(() => {});
+        }
+      });
+    }, 300);
     const series = {
       id: 'rednote',
       title: rnRes.title || 'RedNote Videos',
       author: rnRes.author || 'RedNote',
-      episodes: rnRes.items || [],
+      episodes: items,
     };
     return {
       ok: true,
@@ -530,14 +628,11 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
     });
     if (needResolve.length > 0) {
       if (onProgress) onProgress({ percent: 8, message: `កំពុងទាញ Link RedNote ${needResolve.length} ភាគ...` });
-      const batchRes = await runRednoteBridge([
-        '--mode', 'resolve-batch',
-        '--items-json', JSON.stringify(needResolve.map((e) => ({ vidId: e.vidId, noteUrl: e.noteUrl }))),
-        '--profile-dir', getRednoteProfileDir(),
-      ], { signal, onProgress: (m) => onProgress && onProgress({ percent: 20, message: m }) });
-      const urls = batchRes?.urls || {};
-      for (const [k, v] of Object.entries(urls)) {
-        if (v) rednoteUrlCache.set(k, v);
+      for (let i = 0; i < needResolve.length; i++) {
+        if (signal.aborted) break;
+        const it = needResolve[i];
+        if (onProgress) onProgress({ percent: Math.round(8 + (i / needResolve.length) * 18), message: `កំពុងទាញ Link RedNote ${i + 1}/${needResolve.length}...` });
+        await resolveRednoteUrl(it.noteUrl || '', String(it.vidId || '')).catch(() => {});
       }
     }
 
