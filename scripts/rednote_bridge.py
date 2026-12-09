@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -146,7 +147,7 @@ def resolve_single_note(page, note_url: str, note_id: str = ""):
     note_card = None
     try:
         page.goto(note_url, wait_until="domcontentloaded", timeout=25000)
-        page.wait_for_timeout(450)
+        page.wait_for_timeout(750)
         ssr_note = page.evaluate(
             """(nid) => {
                 const m = window.__INITIAL_STATE__?.note?.noteDetailMap;
@@ -459,7 +460,11 @@ def run_worker(profile_dir: str):
                 nurl = req.get("url") or ""
                 nid = str(req.get("noteId") or "")
                 try:
+                    time.sleep(0.55)
                     info = resolve_single_note(page, nurl, nid)
+                    if not info or not info.get("mp4Url"):
+                        time.sleep(1.2)
+                        info = resolve_single_note(page, nurl, nid)
                     if info and info.get("mp4Url"):
                         print(json.dumps({"id": req_id, "ok": True, "mp4Url": info["mp4Url"], "bestUrl": info.get("bestUrl") or info["mp4Url"], "qualities": info.get("qualities") or {}}), flush=True)
                     else:

@@ -668,7 +668,13 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
         const vidKey = String(item.vidId || '');
         if (!rednoteUrlCache.has(vidKey) && !item.mp4Url && item.noteUrl) {
           if (onProgress) onProgress({ percent: Math.round((doneCount / total) * 100), message: `កំពុងទាញយក RedNote #${epNum} (${doneCount}/${total})...`, saveDir });
-          await resolveRednoteUrl(item.noteUrl, vidKey, { priority: true }).catch(() => {});
+          try {
+            await resolveRednoteUrl(item.noteUrl, vidKey, { priority: true });
+          } catch {
+            // Restart worker & retry once if RedNote rate-limited or tab stalled
+            await new Promise((r) => setTimeout(r, 1500));
+            await resolveRednoteUrl(item.noteUrl, vidKey, { priority: true }).catch(() => {});
+          }
         }
         if (signal.aborted) return;
 
@@ -678,26 +684,33 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
           doneCount++;
           continue;
         }
-        try {
-          const res = await fetch(mp4Url, {
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-              Referer: 'https://www.xiaohongshu.com/',
-            },
-            redirect: 'follow',
-            signal: AbortSignal.timeout(120000),
-          });
-          if (res.ok) {
-            const buf = Buffer.from(await res.arrayBuffer());
-            await fsp.writeFile(filePath, buf);
-            savedFiles.push(filePath);
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (signal.aborted) return;
+          try {
+            const res = await fetch(mp4Url, {
+              headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                Referer: 'https://www.xiaohongshu.com/',
+              },
+              redirect: 'follow',
+              signal: AbortSignal.timeout(120000),
+            });
+            if (res.ok) {
+              const buf = Buffer.from(await res.arrayBuffer());
+              if (buf.length > 10000) {
+                await fsp.writeFile(filePath, buf);
+                savedFiles.push(filePath);
+                doneCount++;
+                if (onProgress) onProgress({ percent: Math.round((doneCount / total) * 100), message: `បានរក្សាទុក RedNote #${epNum} (${doneCount}/${total})`, completedFile: filePath, saveDir });
+                break;
+              }
+            }
+          } catch {}
+          if (attempt === 1) {
             doneCount++;
-            if (onProgress) onProgress({ percent: Math.round((doneCount / total) * 100), message: `បានរក្សាទុក RedNote #${epNum} (${doneCount}/${total})`, completedFile: filePath, saveDir });
-            continue;
+            if (onProgress) onProgress({ percent: Math.round((doneCount / total) * 100), message: `កំពុងទាញយក RedNote ${doneCount}/${total}...`, saveDir });
           }
-        } catch {}
-        doneCount++;
-        if (onProgress) onProgress({ percent: Math.round((doneCount / total) * 100), message: `កំពុងទាញយក RedNote ${doneCount}/${total}...`, saveDir });
+        }
       }
     };
     await Promise.all([dlWorker(), dlWorker(), dlWorker()]);
