@@ -6203,14 +6203,16 @@ body {
 }
 
 .vip-ep-btn.selected {
-  background: var(--theme-soft, rgba(139, 92, 246, 0.28));
-  border-color: var(--theme-c1, #a855f7);
-  color: #fff;
+  background: linear-gradient(135deg, var(--theme-c1, #8b5cf6), var(--theme-c2, #38bdf8)) !important;
+  border-color: rgba(255, 255, 255, 0.55) !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  box-shadow: 0 0 14px var(--theme-glow, rgba(139, 92, 246, 0.55));
 }
 
-.vip-ep-btn.playing {
-  box-shadow: 0 0 10px var(--theme-glow, rgba(168, 85, 247, 0.55));
-  border-color: #38bdf8;
+.vip-ep-btn.playing:not(.selected) {
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #e0f2fe;
 }
 
 .vip-controls-bar {

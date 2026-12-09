@@ -2965,7 +2965,8 @@
   const vipSeriesTitle = document.getElementById('vipSeriesTitle');
   const vipSeriesSub = document.getElementById('vipSeriesSub');
   const vipEpGrid = document.getElementById('vipEpGrid');
-  const vipChkSingle = document.getElementById('vipChkSingle');
+  const vipChkMulti = document.getElementById('vipChkMulti');
+  const vipLblMulti = document.getElementById('vipLblMulti');
   const vipChkAll = document.getElementById('vipChkAll');
   const btnVipUnselect = document.getElementById('btnVipUnselect');
   const btnVipOpenFolder = document.getElementById('btnVipOpenFolder');
@@ -2991,6 +2992,7 @@
       seriesTitle: 'បញ្ចូល Link ឬ Series ID ខាងលើ រួចចុច Fetch EP',
       seriesSub: 'គាំទ្រ Hongguo, Douyin, TikTok និង RedNote (ទោល ឬ Profile)',
       rangeBtn: '✓ ជ្រើស',
+      multi: 'រើសច្រើន',
       unselect: 'Unselect',
       openFolder: '📂 បើកថត',
       dlBtn: '⬇️ ទាញយក',
@@ -3011,6 +3013,7 @@
       seriesTitle: 'Enter URL or Series ID above and click Fetch EP',
       seriesSub: 'Supports Hongguo, Douyin, TikTok, and RedNote (Single or Profile)',
       rangeBtn: '✓ Select',
+      multi: 'Multi EP',
       unselect: 'Unselect',
       openFolder: '📂 Open Folder',
       dlBtn: '⬇️ Download',
@@ -3034,6 +3037,7 @@
     if (vipUrlInput) vipUrlInput.placeholder = s.urlPh;
     if (btnVipFetch && !btnVipFetch.disabled) btnVipFetch.textContent = s.fetch;
     if (btnVipPause) btnVipPause.textContent = s.pause;
+    if (vipLblMulti) vipLblMulti.textContent = s.multi;
     if (btnVipUnselect) btnVipUnselect.textContent = s.unselect;
     if (btnVipOpenFolder) btnVipOpenFolder.textContent = s.openFolder;
     if (vipBtnDlText) vipBtnDlText.textContent = s.dlBtn;
@@ -3098,16 +3102,18 @@
       btn.dataset.ep = String(ep.epNum);
       btn.textContent = `EP ${ep.epNum}`;
       btn.addEventListener('click', (ev) => {
-        if (vipChkSingle && vipChkSingle.checked) {
-          vipState.selectedEps.clear();
-          vipState.selectedEps.add(ep.epNum);
-        } else if (ev.shiftKey && vipLastClickedEp !== null) {
+        if (ev.shiftKey && vipLastClickedEp !== null) {
+          if (vipChkMulti) vipChkMulti.checked = true;
           const a = Math.min(vipLastClickedEp, ep.epNum);
           const b = Math.max(vipLastClickedEp, ep.epNum);
           for (let n = a; n <= b; n++) vipState.selectedEps.add(n);
-        } else {
+        } else if ((vipChkMulti && vipChkMulti.checked) || ev.ctrlKey || ev.metaKey) {
+          if (vipChkMulti) vipChkMulti.checked = true;
           if (vipState.selectedEps.has(ep.epNum)) vipState.selectedEps.delete(ep.epNum);
           else vipState.selectedEps.add(ep.epNum);
+        } else {
+          vipState.selectedEps.clear();
+          vipState.selectedEps.add(ep.epNum);
         }
         vipLastClickedEp = ep.epNum;
         if (vipChkAll) vipChkAll.checked = vipState.selectedEps.size === eps.length;
