@@ -31,13 +31,19 @@ let rednoteWorkerQueue = Promise.resolve();
 
 function stopRednoteWorker() {
   if (rednoteWorkerProc) {
+    const pid = rednoteWorkerProc.pid;
+    try { rednoteWorkerProc.stdin.write('{"cmd":"quit"}\n'); } catch {}
     try { rednoteWorkerProc.kill(); } catch {}
+    if (process.platform === 'win32' && pid) {
+      try { execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 3000 }); } catch {}
+    }
     rednoteWorkerProc = null;
   }
   for (const [, w] of rednoteWorkerPending) {
     w.reject(new Error('Worker stopped'));
   }
   rednoteWorkerPending.clear();
+  rednoteWorkerQueue = Promise.resolve();
 }
 
 function getRednoteWorker() {
@@ -770,5 +776,6 @@ module.exports = {
   downloadVipItems,
   cancelVipTask,
   loginRednote,
+  stopRednoteWorker,
 };
 

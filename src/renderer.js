@@ -3317,10 +3317,32 @@
     }
   }
 
+  function playVipDoneChime() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const notes = [880, 1174.66, 1567.98];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        const t0 = ctx.currentTime + i * 0.11;
+        gain.gain.setValueAtTime(0.001, t0);
+        gain.gain.exponentialRampToValueAtTime(0.18, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.32);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.34);
+      });
+    } catch {}
+  }
+
   if (btnVipDownload) {
     btnVipDownload.addEventListener('click', async () => {
       const files = await runVipDownload();
       if (files.length) {
+        playVipDoneChime();
         showToast(`ទាញយកជោគជ័យ ${files.length} វីដេអូ!`, 'success', 3000);
       }
     });

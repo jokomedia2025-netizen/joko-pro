@@ -8,7 +8,7 @@ const { runDubbingPipeline, synthesizeSingleCue, shutdownTtsWorker } = require('
 const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
 const { autoTranslateCues, autoTranscribeVideo, checkAiPool, checkOllamaStatus, ensureOllamaRunning, setupOllamaOneClick } = require('./src/auto_ai');
-const { parseVipInput, downloadVipItems, cancelVipTask, loginRednote } = require('./src/vip/vip_service');
+const { parseVipInput, downloadVipItems, cancelVipTask, loginRednote, stopRednoteWorker } = require('./src/vip/vip_service');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -712,9 +712,11 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   shutdownTtsWorker();
+  stopRednoteWorker();
 });
 
 app.on('window-all-closed', () => {
   shutdownTtsWorker();
+  stopRednoteWorker();
   if (process.platform !== 'darwin') app.quit();
 });
