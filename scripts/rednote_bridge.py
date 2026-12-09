@@ -56,7 +56,7 @@ def launch_persistent(p, profile_dir: str, headless: bool):
 def extract_best_video_url(note_card: dict):
     stream = (note_card.get("video") or {}).get("media", {}).get("stream", {})
     if not isinstance(stream, dict):
-        return None, ""
+        return None, None, ""
     candidates = []
     codec_priority = {"EF4": 4, "h264": 4, "EF5": 3, "h265": 3, "EF6": 2, "EF7": 1}
     for key, arr in stream.items():
@@ -81,12 +81,13 @@ def extract_best_video_url(note_card: dict):
                 "label": f"{w}x{h}" if (w and h) else "HD",
             })
     if not candidates:
-        return None, ""
-    # Prefer H.264 (codec_rank >= 4) so Electron <video> plays smoothly without spinning on H.265
+        return None, None, ""
+    # 1. Preview URL: Prefer H.264 so Electron <video> plays instantly
     h264_pool = [c for c in candidates if c["codec_rank"] >= 4]
-    pool = h264_pool if h264_pool else candidates
-    best = max(pool, key=lambda c: (c["short"], c["codec_rank"], c["br"]))
-    return best["url"], best["label"]
+    preview_pick = max(h264_pool if h264_pool else candidates, key=lambda c: (c["short"], c["codec_rank"], c["br"]))
+    # 2. Download URL: Absolute highest resolution & bitrate (1080p/2K/4K H.265/H.264)
+    best_pick = max(candidates, key=lambda c: (c["short"], c["br"], c["codec_rank"]))
+    return preview_pick["url"], best_pick["url"], best_pick["label"]
 
 
 def is_profile_url(url: str) -> bool:
@@ -173,7 +174,7 @@ def resolve_single_note(page, note_url: str, note_id: str = ""):
 
     if not note_card:
         return None
-    mp4_url, res_label = extract_best_video_url(note_card)
+    mp4_url, best_url, res_label = extract_best_video_url(note_card)
     if not mp4_url:
         return None
     title = (note_card.get("title") or note_card.get("desc") or "").strip() or f"RedNote {note_id or 'Video'}"
@@ -185,6 +186,7 @@ def resolve_single_note(page, note_url: str, note_id: str = ""):
         "author": author,
         "resolution": res_label,
         "mp4Url": mp4_url,
+        "bestUrl": best_url or mp4_url,
         "noteUrl": page.url or note_url,
     }
 
@@ -455,7 +457,7 @@ def run_worker(profile_dir: str):
                 try:
                     info = resolve_single_note(page, nurl, nid)
                     if info and info.get("mp4Url"):
-                        print(json.dumps({"id": req_id, "ok": True, "mp4Url": info["mp4Url"]}), flush=True)
+                        print(json.dumps({"id": req_id, "ok": True, "mp4Url": info["mp4Url"], "bestUrl": info.get("bestUrl") or info["mp4Url"]}), flush=True)
                     else:
                         print(json.dumps({"id": req_id, "ok": False, "error": "Not found"}), flush=True)
                 except Exception as exc:

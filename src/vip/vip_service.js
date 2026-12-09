@@ -21,6 +21,7 @@ let previewPort = 0;
 let previewCacheDir = path.join(os.tmpdir(), 'joko_vip_preview');
 let activeAbortController = null;
 const rednoteUrlCache = new Map();
+const rednoteBestUrlCache = new Map();
 const rednoteResolveInflight = new Map();
 let rednoteWorkerProc = null;
 let rednoteWorkerNextId = 1;
@@ -60,7 +61,7 @@ function getRednoteWorker() {
         if (msg.id && rednoteWorkerPending.has(msg.id)) {
           const w = rednoteWorkerPending.get(msg.id);
           rednoteWorkerPending.delete(msg.id);
-          if (msg.ok && msg.mp4Url) w.resolve(msg.mp4Url);
+          if (msg.ok && msg.mp4Url) w.resolve({ mp4Url: msg.mp4Url, bestUrl: msg.bestUrl || msg.mp4Url });
           else w.reject(new Error(msg.error || 'Resolve failed'));
         }
       } catch {}
@@ -94,10 +95,13 @@ function resolveRednoteUrl(noteUrl, noteId, { priority = false } = {}) {
       reject(new Error('RedNote resolve timeout'));
     }, 25000);
     rednoteWorkerPending.set(id, {
-      resolve: (url) => {
+      resolve: (resObj) => {
         clearTimeout(timer);
-        if (url && key) rednoteUrlCache.set(key, url);
-        resolve(url);
+        const pUrl = typeof resObj === 'string' ? resObj : resObj?.mp4Url;
+        const bUrl = typeof resObj === 'string' ? resObj : (resObj?.bestUrl || pUrl);
+        if (pUrl && key) rednoteUrlCache.set(key, pUrl);
+        if (bUrl && key) rednoteBestUrlCache.set(key, bUrl);
+        resolve(pUrl);
       },
       reject: (err) => {
         clearTimeout(timer);
@@ -670,7 +674,7 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
           if (onProgress) onProgress({ percent: Math.round(25 + (doneCount / total) * 72), message: `RedNote #${epNum} (${doneCount}/${total})` });
           continue;
         }
-        const mp4Url = item.mp4Url || rednoteUrlCache.get(String(item.vidId || '')) || '';
+        const mp4Url = rednoteBestUrlCache.get(String(item.vidId || '')) || item.mp4Url || rednoteUrlCache.get(String(item.vidId || '')) || '';
         if (!mp4Url) {
           doneCount++;
           continue;
