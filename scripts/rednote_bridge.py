@@ -41,7 +41,7 @@ def launch_persistent(p, profile_dir: str, headless: bool):
         "viewport": {"width": 1280, "height": 840},
         "args": ["--disable-blink-features=AutomationControlled"],
     }
-    for ch in ("msedge", "chrome", None):
+    for ch in ("chrome", "msedge", None):
         try:
             if ch:
                 return p.chromium.launch_persistent_context(channel=ch, **kwargs)
@@ -112,9 +112,8 @@ def run_login(profile_dir: str):
     with sync_playwright() as p:
         ctx = launch_persistent(p, profile_dir, headless=False)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
-        page.goto("https://www.xiaohongshu.com/explore", wait_until="domcontentloaded", timeout=35000)
+        page.goto("https://www.rednote.com/explore", wait_until="domcontentloaded", timeout=35000)
         print("LOGIN_OPENED", flush=True)
-        # Wait until user closes browser window (up to 5 minutes)
         try:
             page.wait_for_event("close", timeout=300000)
         except Exception:
@@ -335,3 +334,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
