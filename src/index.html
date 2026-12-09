@@ -36,6 +36,9 @@
       </div>
 
       <div class="titlebar-controls">
+        <button class="vip-pill" id="btnTimelineModal" title="កាត់ត Timeline (CapCut Style)">
+          🎞️ Timeline
+        </button>
         <button class="vip-pill" id="btnVipModal" title="ទាញយកវីដេអូ Hongguo / Douyin / TikTok">
           🎬 VIP Video
         </button>
@@ -1001,11 +1004,136 @@
       </div>
     </div>
 
+    <!-- Timeline Studio Modal (CapCut-Style Multi-Track Editor) -->
+    <div class="modal-backdrop hidden" id="timelineModal">
+      <div class="modal-card tl-modal-card">
+        <div class="modal-header tl-header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="modal-title" id="tlModalTitle">🎞️ Timeline Studio</span>
+            <span class="vip-badge">PRO · CapCut Style</span>
+          </div>
+          <div class="tl-top-actions">
+            <button class="vip-mini-btn" id="btnTlImportCurrent">📥 ទាញពីវីដេអូបច្ចុប្បន្ន</button>
+            <button class="vip-mini-btn" id="btnTlAddVideo">➕ វីដេអូ</button>
+            <button class="vip-mini-btn" id="btnTlAddAudio">🎵 ភ្លេង / SFX</button>
+            <button class="btn-modal-confirm sheen-btn" id="btnTlExport" style="padding:7px 16px;">🚀 Export MP4</button>
+            <button class="modal-close" id="btnCloseTimelineModal">✕</button>
+          </div>
+        </div>
+
+        <div class="tl-upper">
+          <!-- Left: Inspector & Effects -->
+          <div class="tl-inspector">
+            <div class="tl-ins-tabs">
+              <button class="tl-ins-tab active" data-tltab="clip">🎛️ កែ Clip</button>
+              <button class="tl-ins-tab" data-tltab="fx">✨ Effect</button>
+              <button class="tl-ins-tab" data-tltab="sfx">🔊 ភ្លេង &amp; SFX</button>
+            </div>
+
+            <div class="tl-ins-pane active" id="tlPaneClip">
+              <div class="tl-ins-empty" id="tlClipNone">ចុចលើ Clip ណាមួយក្នុង Timeline ខាងក្រោមដើម្បីកែសម្រួល</div>
+              <div class="tl-ins-fields hidden" id="tlClipFields">
+                <div class="tl-field-title" id="tlSelName">Clip</div>
+                <label class="tl-field-row">
+                  <span>🔊 កម្រិតសំឡេង (<b id="tlValVol">100%</b>)</span>
+                  <input type="range" id="tlInpVol" min="0" max="200" value="100" />
+                </label>
+                <label class="tl-field-row" id="tlRowSpeed">
+                  <span>⚡ ល្បឿន (<b id="tlValSpeed">1.00x</b>)</span>
+                  <input type="range" id="tlInpSpeed" min="0.5" max="2.0" step="0.05" value="1.0" />
+                </label>
+                <label class="tl-field-row">
+                  <span>🌅 Fade In (<b id="tlValFadeIn">0.0s</b>)</span>
+                  <input type="range" id="tlInpFadeIn" min="0" max="3" step="0.1" value="0" />
+                </label>
+                <label class="tl-field-row">
+                  <span>🌆 Fade Out (<b id="tlValFadeOut">0.0s</b>)</span>
+                  <input type="range" id="tlInpFadeOut" min="0" max="3" step="0.1" value="0" />
+                </label>
+                <div class="tl-sync-row" id="tlRowSync">
+                  <span>🎯 តម្រូវមាត់ (Sync): <b id="tlValStart">0.00s</b></span>
+                  <div style="display:flex;gap:6px;margin-top:4px;">
+                    <button class="vip-mini-btn" id="btnTlNudgeLeft">⏪ -0.1s</button>
+                    <button class="vip-mini-btn" id="btnTlNudgeRight">⏩ +0.1s</button>
+                    <button class="vip-mini-btn" id="btnTlMuteClip">🔇 Mute</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="tl-ins-pane" id="tlPaneFx">
+              <div class="tl-fx-grid" id="tlFxGrid">
+                <button class="tl-fx-card active" data-fx="none"><span>🔄</span><b>ដើម</b></button>
+                <button class="tl-fx-card" data-fx="cinematic"><span>🎬</span><b>Cinema</b></button>
+                <button class="tl-fx-card" data-fx="vivid"><span>✨</span><b>Vivid</b></button>
+                <button class="tl-fx-card" data-fx="warm"><span>☀️</span><b>Warm</b></button>
+                <button class="tl-fx-card" data-fx="cool"><span>❄️</span><b>Cool</b></button>
+                <button class="tl-fx-card" data-fx="bw"><span>🖤</span><b>B&amp;W</b></button>
+                <button class="tl-fx-card" data-fx="vignette"><span>🌑</span><b>Vignette</b></button>
+              </div>
+            </div>
+
+            <div class="tl-ins-pane" id="tlPaneSfx">
+              <div class="tl-sfx-list" id="tlSfxList"></div>
+              <button class="btn-modal-confirm sheen-btn" id="btnTlBrowseAudio" style="width:100%;margin-top:8px;padding:7px;">➕ ជ្រើសរើសភ្លេង / SFX ពីម៉ាស៊ីន</button>
+            </div>
+          </div>
+
+          <!-- Right: Live Preview Player -->
+          <div class="tl-preview-pane">
+            <div class="tl-video-stage">
+              <video id="tlPreviewVideo" class="tl-preview-video" playsinline></video>
+              <div class="vip-player-empty" id="tlPlayerEmpty">
+                <div style="font-size:28px;margin-bottom:6px;">🎞️</div>
+                <div>បន្ថែមវីដេអូ ឬចុច "ទាញពីវីដេអូបច្ចុប្បន្ន"</div>
+              </div>
+            </div>
+            <div class="tl-transport">
+              <button class="vip-mini-btn" id="btnTlToStart">⏮</button>
+              <button class="btn-modal-confirm sheen-btn" id="btnTlPlayPause" style="padding:5px 16px;">▶ Play</button>
+              <span class="tl-timecode" id="tlTimecode">00:00.0 / 00:00.0</span>
+              <div style="flex:1;"></div>
+              <span class="tl-export-status" id="tlExportStatus">រួចរាល់</span>
+              <div class="vip-progress-track" style="width:120px;"><div class="vip-progress-fill" id="tlExportFill" style="width:0%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Lower: Multi-Track Timeline -->
+        <div class="tl-lower">
+          <div class="tl-track-toolbar">
+            <button class="vip-mini-btn" id="btnTlSplit">✂️ Split (កាត់)</button>
+            <button class="vip-mini-btn" id="btnTlDelete" style="color:#fca5a5;">🗑️ លុប Clip</button>
+            <button class="vip-mini-btn" id="btnTlBarSyncLeft">⏪ -0.1s</button>
+            <button class="vip-mini-btn" id="btnTlBarSyncRight">⏩ +0.1s</button>
+            <div style="flex:1;"></div>
+            <span style="font-size:11px;color:#94a3b8;">🔍 Zoom</span>
+            <input type="range" id="tlZoomSlider" min="18" max="120" value="48" style="width:110px;" />
+          </div>
+
+          <div class="tl-tracks-scroll" id="tlTracksScroll">
+            <div class="tl-ruler" id="tlRuler"></div>
+            <div class="tl-playhead" id="tlPlayhead"><div class="tl-playhead-knob"></div></div>
+
+            <div class="tl-track-row">
+              <div class="tl-track-label">🎬 Video</div>
+              <div class="tl-track-lane" id="tlLaneVideo"></div>
+            </div>
+            <div class="tl-track-row">
+              <div class="tl-track-label">🎵 Audio / SFX</div>
+              <div class="tl-track-lane" id="tlLaneAudio"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Floating Glass Toast Container -->
     <div class="toast-stack" id="toastStack"></div>
   </div>
 
   <script src="./i18n.js"></script>
+  <script src="./timeline/timeline_ui.js"></script>
   <script src="./renderer.js"></script>
 </body>
 </html>

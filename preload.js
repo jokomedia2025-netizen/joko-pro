@@ -89,6 +89,15 @@ contextBridge.exposeInMainWorld('joko', {
     return () => ipcRenderer.removeListener('vip:progress', handler);
   },
 
+  timelineSelectMedia: (kind) => ipcRenderer.invoke('timeline:selectMedia', kind),
+  timelineListEffects: () => ipcRenderer.invoke('timeline:listEffects'),
+  timelineExport: (project) => ipcRenderer.invoke('timeline:export', project),
+  onTimelineProgress: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('timeline:progress', handler);
+    return () => ipcRenderer.removeListener('timeline:progress', handler);
+  },
+
   toMediaUrl: (filePath) => {
     if (!filePath) return '';
     return `media://local/stream?path=${encodeURIComponent(filePath)}&t=${Date.now()}`;

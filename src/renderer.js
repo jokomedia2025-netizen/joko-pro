@@ -1848,6 +1848,13 @@
     return videos[0] || null;
   }
 
+  window.jokoGetActiveVideo = () => {
+    const sel = getSelectedVideoItem();
+    if (!sel) return null;
+    const usePath = (sel.status === 'done' && sel.outputPath) ? sel.outputPath : sel.path;
+    return { path: usePath, fileName: sel.name || 'Video', durationSec: sel.durationSec || 10 };
+  };
+
   let lastSubTextShown = '';
   function updateLiveSubtitleOverlay() {
     if (!videoEditor.subtitle.enabled || !srtCues.length) {

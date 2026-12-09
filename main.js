@@ -9,6 +9,7 @@ const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
 const { autoTranslateCues, autoTranscribeVideo, checkAiPool, checkOllamaStatus, ensureOllamaRunning, setupOllamaOneClick } = require('./src/auto_ai');
 const { parseVipInput, downloadVipItems, cancelVipTask, loginRednote } = require('./src/vip/vip_service');
+const { exportTimelineProject } = require('./src/timeline/timeline_export');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -695,6 +696,55 @@ function registerIpc() {
     fs.mkdirSync(target, { recursive: true });
     await shell.openPath(target);
     return true;
+  });
+
+  ipcMain.handle('timeline:selectMedia', async (_evt, kind = 'video') => {
+    const isAudio = kind === 'audio';
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: isAudio ? 'ជ្រើសរើសភ្លេង ឬ Sound Effect' : 'ជ្រើសរើសវីដេអូ',
+      properties: ['openFile', 'multiSelections'],
+      filters: isAudio
+        ? [{ name: 'Audio Files', extensions: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac'] }]
+        : [{ name: 'Video Files', extensions: ['mp4', 'mkv', 'mov', 'webm', 'avi'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return [];
+    const out = [];
+    for (const p of res.filePaths) {
+      const meta = await probeVideo(p).catch(() => ({ durationSec: 5, width: 1080, height: 1920, hasAudio: true }));
+      out.push({ path: p, fileName: path.basename(p), ...meta });
+    }
+    return out;
+  });
+
+  ipcMain.handle('timeline:listEffects', async () => {
+    const effectDir = path.join(ROOT_DIR, 'Effect');
+    const items = [];
+    try {
+      if (fs.existsSync(effectDir)) {
+        for (const f of fs.readdirSync(effectDir)) {
+          if (/\.(mp3|wav|m4a|ogg)$/i.test(f)) {
+            const fp = path.join(effectDir, f);
+            const meta = await probeVideo(fp).catch(() => ({ durationSec: 1.5, hasAudio: true }));
+            items.push({ name: f.replace(/\.[^.]+$/, ''), path: fp, durationSec: meta.durationSec || 1.5 });
+          }
+        }
+      }
+    } catch {}
+    return items;
+  });
+
+  ipcMain.handle('timeline:export', async (event, project) => {
+    try {
+      return await exportTimelineProject({
+        project,
+        outputDir: OUTPUT_DIR,
+        onProgress: (data) => {
+          try { event.sender.send('timeline:progress', data); } catch {}
+        },
+      });
+    } catch (err) {
+      return { ok: false, error: err.message || 'Timeline export failed' };
+    }
   });
 }
 
