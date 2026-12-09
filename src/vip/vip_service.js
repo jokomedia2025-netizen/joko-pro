@@ -406,43 +406,65 @@ async function ensurePreviewServer(tempDir) {
           const noteUrl = u.searchParams.get('noteUrl') || '';
           const noteId = u.searchParams.get('noteId') || '';
           const quality = u.searchParams.get('quality') || 'auto';
-          let mp4Url = u.searchParams.get('mp4Url') || rednoteUrlCache.get(noteId) || '';
-          if (!mp4Url) {
-            mp4Url = await resolveRednoteUrl(noteUrl, noteId, { priority: true });
+          const safeId = sanitizeFilename(noteId || 'rn');
+          const cachedFile = path.join(previewCacheDir, `rn_${safeId}_${quality}.mp4`);
+
+          // 1. Instant serve if already cached in previewCacheDir (0ms seeking!)
+          if (fs.existsSync(cachedFile) && fs.statSync(cachedFile).size > 10000) {
+            return serveFileWithRange(req, res, cachedFile);
           }
-          if (quality && quality !== 'auto') {
-            const qMap = rednoteQualitiesCache.get(noteId);
-            if (qMap && qMap[quality]) mp4Url = qMap[quality];
-          }
-          if (!mp4Url) {
-            res.writeHead(404);
-            return res.end('RedNote stream not found');
-          }
-          const headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-            Referer: 'https://www.xiaohongshu.com/',
-          };
-          if (req.headers.range) headers.Range = req.headers.range;
-          const ac = new AbortController();
-          res.on('close', () => {
-            if (!res.writableFinished) {
-              try { ac.abort(); } catch {}
+
+          // 2. Also check if already downloaded in output/VIP_Downloads/RedNote
+          const dlDir = path.join(__dirname, '..', '..', 'output', 'VIP_Downloads', 'RedNote');
+          if (fs.existsSync(dlDir) && noteId) {
+            // If user already downloaded this file, previewing from disk is instant!
+            const epParam = u.searchParams.get('epNum');
+            if (epParam) {
+              const prefix = `RN_${String(epParam).padStart(3, '0')}_`;
+              const match = fs.readdirSync(dlDir).find((f) => f.startsWith(prefix) && f.endsWith('.mp4'));
+              if (match) {
+                const fullMatch = path.join(dlDir, match);
+                if (fs.statSync(fullMatch).size > 10000) {
+                  return serveFileWithRange(req, res, fullMatch);
+                }
+              }
             }
-          });
-          const cdnRes = await fetch(mp4Url, { headers, redirect: 'follow', signal: ac.signal });
-          const outHeaders = { 'Access-Control-Allow-Origin': '*' };
-          for (const k of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
-            const v = cdnRes.headers.get(k);
-            if (v) outHeaders[k] = v;
           }
-          res.writeHead(cdnRes.status, outHeaders);
-          if (cdnRes.body) {
-            const nodeStream = Readable.fromWeb(cdnRes.body);
-            nodeStream.on('error', () => { try { res.end(); } catch {} });
-            res.on('error', () => { try { nodeStream.destroy(); } catch {} });
-            return nodeStream.pipe(res);
+
+          // 3. Single-flight download into previewCacheDir so multiple <video> Range requests never hit CDN/Chrome twice
+          const dlKey = `dl_${safeId}_${quality}`;
+          if (!rednoteResolveInflight.has(dlKey)) {
+            const p = (async () => {
+              let mp4Url = u.searchParams.get('mp4Url') || rednoteUrlCache.get(noteId) || '';
+              if (!mp4Url) {
+                mp4Url = await resolveRednoteUrl(noteUrl, noteId, { priority: true });
+              }
+              if (quality && quality !== 'auto') {
+                const qMap = rednoteQualitiesCache.get(noteId);
+                if (qMap && qMap[quality]) mp4Url = qMap[quality];
+              }
+              if (!mp4Url) throw new Error('RedNote stream not found');
+              const cdnRes = await fetch(mp4Url, {
+                headers: {
+                  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                  Referer: 'https://www.xiaohongshu.com/',
+                },
+                redirect: 'follow',
+                signal: AbortSignal.timeout(120000),
+              });
+              if (!cdnRes.ok) throw new Error(`CDN HTTP ${cdnRes.status}`);
+              const buf = Buffer.from(await cdnRes.arrayBuffer());
+              const tmp = `${cachedFile}.tmp`;
+              await fsp.writeFile(tmp, buf);
+              await fsp.rename(tmp, cachedFile);
+              return cachedFile;
+            })().finally(() => {
+              rednoteResolveInflight.delete(dlKey);
+            });
+            rednoteResolveInflight.set(dlKey, p);
           }
-          return res.end();
+          await rednoteResolveInflight.get(dlKey);
+          return serveFileWithRange(req, res, cachedFile);
         }
 
         res.writeHead(404);
@@ -561,14 +583,6 @@ async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress 
     for (const it of items) {
       if (it.mp4Url && it.vidId) rednoteUrlCache.set(String(it.vidId), it.mp4Url);
     }
-    // Pre-resolve only EP 1..3 in background so user clicks on any episode never wait in a long queue
-    setTimeout(() => {
-      items.slice(0, 3).forEach((it) => {
-        if (!it.mp4Url && it.noteUrl && it.vidId && rednoteUserWaiters === 0) {
-          resolveRednoteUrl(it.noteUrl, String(it.vidId), { priority: false }).catch(() => {});
-        }
-      });
-    }, 300);
     const series = {
       id: 'rednote',
       title: rnRes.title || 'RedNote Videos',

@@ -3084,7 +3084,7 @@
     const ep = vipState.series.episodes[idx];
     const q = (vipQualitySelect && vipQualitySelect.value) || 'auto';
     const url = vipState.platform === 'rednote'
-      ? `${vipState.previewBaseUrl}?noteUrl=${encodeURIComponent(ep.noteUrl || '')}&noteId=${encodeURIComponent(ep.vidId || '')}&mp4Url=${encodeURIComponent(ep.mp4Url || '')}&quality=${encodeURIComponent(q)}`
+      ? `${vipState.previewBaseUrl}?noteUrl=${encodeURIComponent(ep.noteUrl || '')}&noteId=${encodeURIComponent(ep.vidId || '')}&epNum=${encodeURIComponent(ep.epNum)}&mp4Url=${encodeURIComponent(ep.mp4Url || '')}&quality=${encodeURIComponent(q)}`
       : `${vipState.previewBaseUrl}?seriesId=${encodeURIComponent(vipState.series.id)}&vidId=${encodeURIComponent(ep.vidId || '')}&epNum=${encodeURIComponent(ep.epNum)}`;
     if (vipPlayerEmpty) vipPlayerEmpty.style.display = 'none';
     if (vipPreviewVideo) {
