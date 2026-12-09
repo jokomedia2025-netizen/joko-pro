@@ -186,13 +186,53 @@ def resolve_single_note(page, note_url: str, note_id: str = ""):
     }
 
 
+def has_rednote_session(ctx) -> bool:
+    try:
+        for c in ctx.cookies():
+            if c.get("name") == "web_session" and c.get("value"):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def ensure_logged_in_if_needed(p, profile_dir: str, target_url: str):
+    ctx = launch_persistent(p, profile_dir, headless=True)
+    if has_rednote_session(ctx):
+        return ctx
+    try:
+        ctx.close()
+    except Exception:
+        pass
+    # Not logged in yet -> open visible Chrome once, wait until web_session appears, then continue automatically!
+    print("PROGRESS:សូម Login RedNote ១ ដង (វានឹងបន្តទាញយកស្វ័យប្រវត្តិ)...", flush=True)
+    ctx_vis = launch_persistent(p, profile_dir, headless=False)
+    page = ctx_vis.pages[0] if ctx_vis.pages else ctx_vis.new_page()
+    page.goto(target_url, wait_until="domcontentloaded", timeout=35000)
+    for _ in range(180):  # up to 3 minutes
+        if has_rednote_session(ctx_vis):
+            page.wait_for_timeout(1200)
+            break
+        try:
+            if page.is_closed():
+                break
+            page.wait_for_timeout(1000)
+        except Exception:
+            break
+    try:
+        ctx_vis.close()
+    except Exception:
+        pass
+    return launch_persistent(p, profile_dir, headless=True)
+
+
 def run_parse(raw_url: str, profile_dir: str, limit: int = 30):
     ensure_playwright()
     from playwright.sync_api import sync_playwright
 
     target_url = normalize_input_url(raw_url)
     with sync_playwright() as p:
-        ctx = launch_persistent(p, profile_dir, headless=True)
+        ctx = ensure_logged_in_if_needed(p, profile_dir, target_url)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         try:
             if not is_profile_url(target_url):
