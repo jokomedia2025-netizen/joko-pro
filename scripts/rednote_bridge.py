@@ -138,8 +138,8 @@ def resolve_single_note(page, note_url: str, note_id: str = ""):
     page.on("response", on_resp)
     note_card = None
     try:
-        page.goto(note_url, wait_until="domcontentloaded", timeout=30000)
-        page.wait_for_timeout(1000)
+        page.goto(note_url, wait_until="domcontentloaded", timeout=25000)
+        page.wait_for_timeout(450)
         ssr_note = page.evaluate(
             """(nid) => {
                 const m = window.__INITIAL_STATE__?.note?.noteDetailMap;
@@ -195,11 +195,10 @@ def is_page_logged_in(page) -> bool:
 
 def ensure_logged_in_if_needed(p, profile_dir: str, target_url: str):
     ctx = launch_persistent(p, profile_dir, headless=True)
-    page = ctx.pages[0] if ctx.pages else ctx.new_page()
+    # Fast cookie check: if web_session + a1 exist in persistent profile, skip extra /explore navigation!
     try:
-        page.goto("https://www.rednote.com/explore", wait_until="domcontentloaded", timeout=20000)
-        page.wait_for_timeout(1200)
-        if is_page_logged_in(page):
+        names = {c.get("name") for c in ctx.cookies() if c.get("value")}
+        if "web_session" in names and "a1" in names:
             return ctx
     except Exception:
         pass
@@ -207,19 +206,18 @@ def ensure_logged_in_if_needed(p, profile_dir: str, target_url: str):
         ctx.close()
     except Exception:
         pass
-    # Not logged in yet -> open visible Chrome once, wait until loggedIn === true, then continue automatically!
     print("PROGRESS:សូម Login RedNote ១ ដង (វានឹងបន្តទាញយកស្វ័យប្រវត្តិ)...", flush=True)
     ctx_vis = launch_persistent(p, profile_dir, headless=False)
     vpage = ctx_vis.pages[0] if ctx_vis.pages else ctx_vis.new_page()
     vpage.goto(target_url, wait_until="domcontentloaded", timeout=35000)
-    for _ in range(180):  # up to 3 minutes
+    for _ in range(180):
         try:
             if vpage.is_closed():
                 break
             if "/login" not in (vpage.url or "").lower() and is_page_logged_in(vpage):
-                vpage.wait_for_timeout(1500)
+                vpage.wait_for_timeout(1200)
                 break
-            vpage.wait_for_timeout(1000)
+            vpage.wait_for_timeout(800)
         except Exception:
             break
     try:
@@ -399,13 +397,41 @@ def run_resolve(note_url: str, note_id: str, profile_dir: str):
                 pass
 
 
+def run_resolve_batch(items_json: str, profile_dir: str):
+    ensure_playwright()
+    from playwright.sync_api import sync_playwright
+
+    items = json.loads(items_json)
+    results = {}
+    with sync_playwright() as p:
+        ctx = launch_persistent(p, profile_dir, headless=True)
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        try:
+            for idx, it in enumerate(items):
+                nid = str(it.get("vidId") or "")
+                nurl = it.get("noteUrl") or ""
+                if not nurl:
+                    continue
+                print(f"PROGRESS:Resolving RedNote {idx + 1}/{len(items)}...", flush=True)
+                info = resolve_single_note(page, nurl, nid)
+                if info and info.get("mp4Url"):
+                    results[nid] = info["mp4Url"]
+        finally:
+            try:
+                ctx.close()
+            except Exception:
+                pass
+    print(json.dumps({"ok": True, "urls": results}, ensure_ascii=False), flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", required=True, choices=["login", "parse", "resolve"])
+    parser.add_argument("--mode", required=True, choices=["login", "parse", "resolve", "resolve-batch"])
     parser.add_argument("--url", default="")
     parser.add_argument("--note-id", default="")
+    parser.add_argument("--items-json", default="[]")
     parser.add_argument("--profile-dir", required=True)
-    parser.add_argument("--limit", type=int, default=30)
+    parser.add_argument("--limit", type=int, default=100)
     args = parser.parse_args()
 
     if args.mode == "login":
@@ -414,6 +440,8 @@ def main():
         run_parse(args.url, args.profile_dir, args.limit)
     elif args.mode == "resolve":
         run_resolve(args.url, args.note_id, args.profile_dir)
+    elif args.mode == "resolve-batch":
+        run_resolve_batch(args.items_json, args.profile_dir)
 
 
 if __name__ == "__main__":

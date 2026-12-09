@@ -5,6 +5,7 @@ const path = require('path');
 const http = require('http');
 const https = require('https');
 const { execFileSync, spawn } = require('child_process');
+const { Readable } = require('stream');
 
 const hongguo = require('./lib/hongguo');
 const fqapi = require('./lib/fqapi');
@@ -19,6 +20,7 @@ let previewServer = null;
 let previewPort = 0;
 let previewCacheDir = path.join(os.tmpdir(), 'joko_vip_preview');
 let activeAbortController = null;
+const rednoteUrlCache = new Map();
 
 function cancelVipTask() {
   if (activeAbortController) {
@@ -283,14 +285,16 @@ async function ensurePreviewServer(tempDir) {
             if (v) outHeaders[k] = v;
           }
           res.writeHead(cdnRes.status, outHeaders);
-          const buf = Buffer.from(await cdnRes.arrayBuffer());
-          return res.end(buf);
+          if (cdnRes.body) {
+            return Readable.fromWeb(cdnRes.body).pipe(res);
+          }
+          return res.end();
         }
 
         if (u.pathname === '/preview/rednote') {
           const noteUrl = u.searchParams.get('noteUrl') || '';
           const noteId = u.searchParams.get('noteId') || '';
-          let mp4Url = u.searchParams.get('mp4Url') || '';
+          let mp4Url = u.searchParams.get('mp4Url') || rednoteUrlCache.get(noteId) || '';
           if (!mp4Url) {
             const resolved = await runRednoteBridge([
               '--mode', 'resolve',
@@ -299,6 +303,7 @@ async function ensurePreviewServer(tempDir) {
               '--profile-dir', getRednoteProfileDir(),
             ]);
             mp4Url = resolved?.mp4Url || '';
+            if (mp4Url && noteId) rednoteUrlCache.set(noteId, mp4Url);
           }
           if (!mp4Url) {
             res.writeHead(404);
@@ -316,8 +321,10 @@ async function ensurePreviewServer(tempDir) {
             if (v) outHeaders[k] = v;
           }
           res.writeHead(cdnRes.status, outHeaders);
-          const buf = Buffer.from(await cdnRes.arrayBuffer());
-          return res.end(buf);
+          if (cdnRes.body) {
+            return Readable.fromWeb(cdnRes.body).pipe(res);
+          }
+          return res.end();
         }
 
         res.writeHead(404);
@@ -423,7 +430,7 @@ async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress 
 
   if (mode === 'rednote') {
     const rnRes = await runRednoteBridge(
-      ['--mode', 'parse', '--url', inputUrl, '--profile-dir', getRednoteProfileDir(tempDir), '--limit', '40'],
+      ['--mode', 'parse', '--url', inputUrl, '--profile-dir', getRednoteProfileDir(), '--limit', '100'],
       { onProgress, signal }
     );
     activeAbortController = null;
@@ -511,45 +518,73 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
     const saveDir = path.join(downloadsDir, 'RedNote');
     fs.mkdirSync(saveDir, { recursive: true });
     const total = Math.max(1, episodes.length);
-    for (let idx = 0; idx < episodes.length; idx++) {
-      if (signal.aborted) {
-        if (onProgress) onProgress({ percent: Math.round((idx / total) * 100), message: `⏸ បានផ្អាក (${savedFiles.length}/${total})` });
-        return { ok: true, paused: true, files: savedFiles, saveDir };
+
+    // 1. Batch-resolve all missing MP4 URLs in ONE Chrome session
+    const needResolve = episodes.filter((it) => {
+      const nid = String(it.vidId || '');
+      const epNum = it.epNum || 1;
+      const safeTitle = sanitizeFilename((it.title || `RN_${epNum}`).slice(0, 42));
+      const fp = path.join(saveDir, `RN_${String(epNum).padStart(3, '0')}_${safeTitle}.mp4`);
+      if (fs.existsSync(fp) && fs.statSync(fp).size > 10000) return false;
+      return !(it.mp4Url || rednoteUrlCache.get(nid));
+    });
+    if (needResolve.length > 0) {
+      if (onProgress) onProgress({ percent: 8, message: `កំពុងទាញ Link RedNote ${needResolve.length} ភាគ...` });
+      const batchRes = await runRednoteBridge([
+        '--mode', 'resolve-batch',
+        '--items-json', JSON.stringify(needResolve.map((e) => ({ vidId: e.vidId, noteUrl: e.noteUrl }))),
+        '--profile-dir', getRednoteProfileDir(),
+      ], { signal, onProgress: (m) => onProgress && onProgress({ percent: 20, message: m }) });
+      const urls = batchRes?.urls || {};
+      for (const [k, v] of Object.entries(urls)) {
+        if (v) rednoteUrlCache.set(k, v);
       }
-      const item = episodes[idx];
-      const epNum = item.epNum || idx + 1;
-      const safeTitle = sanitizeFilename((item.title || `RN_${epNum}`).slice(0, 42));
-      const filePath = path.join(saveDir, `RN_${String(epNum).padStart(3, '0')}_${safeTitle}.mp4`);
-      const pct = Math.round((idx / total) * 95);
-      if (fs.existsSync(filePath) && fs.statSync(filePath).size > 10000) {
-        if (onProgress) onProgress({ percent: pct, message: `RedNote #${epNum} មានរួចហើយ (${idx + 1}/${total})` });
-        savedFiles.push(filePath);
-        continue;
+    }
+
+    // 2. Download up to 3 MP4s in parallel
+    let doneCount = 0;
+    let cursor = 0;
+    const dlWorker = async () => {
+      while (cursor < episodes.length) {
+        if (signal.aborted) return;
+        const idx = cursor++;
+        const item = episodes[idx];
+        const epNum = item.epNum || idx + 1;
+        const safeTitle = sanitizeFilename((item.title || `RN_${epNum}`).slice(0, 42));
+        const filePath = path.join(saveDir, `RN_${String(epNum).padStart(3, '0')}_${safeTitle}.mp4`);
+
+        if (fs.existsSync(filePath) && fs.statSync(filePath).size > 10000) {
+          savedFiles.push(filePath);
+          doneCount++;
+          if (onProgress) onProgress({ percent: Math.round(25 + (doneCount / total) * 72), message: `RedNote #${epNum} (${doneCount}/${total})` });
+          continue;
+        }
+        const mp4Url = item.mp4Url || rednoteUrlCache.get(String(item.vidId || '')) || '';
+        if (!mp4Url) {
+          doneCount++;
+          continue;
+        }
+        const res = await fetch(mp4Url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            Referer: 'https://www.xiaohongshu.com/',
+          },
+          redirect: 'follow',
+          signal: AbortSignal.timeout(120000),
+        });
+        if (res.ok) {
+          const buf = Buffer.from(await res.arrayBuffer());
+          await fsp.writeFile(filePath, buf);
+          savedFiles.push(filePath);
+        }
+        doneCount++;
+        if (onProgress) onProgress({ percent: Math.round(25 + (doneCount / total) * 72), message: `កំពុងទាញយក RedNote ${doneCount}/${total}...` });
       }
-      if (onProgress) onProgress({ percent: pct, message: `កំពុងទាញយក RedNote #${epNum} (${idx + 1}/${total})...` });
-      let mp4Url = item.mp4Url || '';
-      if (!mp4Url) {
-        const resolved = await runRednoteBridge([
-          '--mode', 'resolve',
-          '--url', item.noteUrl || '',
-          '--note-id', String(item.vidId || ''),
-          '--profile-dir', getRednoteProfileDir(),
-        ], { signal });
-        mp4Url = resolved?.mp4Url || '';
-      }
-      if (!mp4Url) continue;
-      const res = await fetch(mp4Url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-          Referer: 'https://www.xiaohongshu.com/',
-        },
-        redirect: 'follow',
-        signal: AbortSignal.timeout(120000),
-      });
-      if (!res.ok) continue;
-      const buf = Buffer.from(await res.arrayBuffer());
-      await fsp.writeFile(filePath, buf);
-      savedFiles.push(filePath);
+    };
+    await Promise.all([dlWorker(), dlWorker(), dlWorker()]);
+
+    if (signal.aborted) {
+      return { ok: true, paused: true, files: savedFiles, saveDir };
     }
     activeAbortController = null;
     if (onProgress) onProgress({ percent: 100, message: `ទាញយក RedNote ជោគជ័យ ${savedFiles.length} វីដេអូ!` });
