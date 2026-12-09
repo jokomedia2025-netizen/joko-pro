@@ -3147,6 +3147,7 @@
   if (api.onVipProgress) {
     api.onVipProgress((data) => {
       if (!data) return;
+      if (data.saveDir) vipState.lastSaveDir = data.saveDir;
       if (data.completedFile && !vipState.lastFiles.includes(data.completedFile)) {
         vipState.lastFiles.push(data.completedFile);
       }

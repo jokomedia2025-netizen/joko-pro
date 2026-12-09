@@ -645,26 +645,8 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
     fs.mkdirSync(saveDir, { recursive: true });
     const total = Math.max(1, episodes.length);
 
-    // 1. Batch-resolve all missing MP4 URLs in ONE Chrome session
-    const needResolve = episodes.filter((it) => {
-      const nid = String(it.vidId || '');
-      const epNum = it.epNum || 1;
-      const safeTitle = sanitizeFilename((it.title || `RN_${epNum}`).slice(0, 42));
-      const fp = path.join(saveDir, `RN_${String(epNum).padStart(3, '0')}_${safeTitle}.mp4`);
-      if (fs.existsSync(fp) && fs.statSync(fp).size > 10000) return false;
-      return !(it.mp4Url || rednoteUrlCache.get(nid));
-    });
-    if (needResolve.length > 0) {
-      if (onProgress) onProgress({ percent: 8, message: `កំពុងទាញ Link RedNote ${needResolve.length} ភាគ...` });
-      for (let i = 0; i < needResolve.length; i++) {
-        if (signal.aborted) break;
-        const it = needResolve[i];
-        if (onProgress) onProgress({ percent: Math.round(8 + (i / needResolve.length) * 18), message: `កំពុងទាញ Link RedNote ${i + 1}/${needResolve.length}...` });
-        await resolveRednoteUrl(it.noteUrl || '', String(it.vidId || '')).catch(() => {});
-      }
-    }
-
-    // 2. Download up to 3 MP4s in parallel
+    // Resolve-and-Save immediately per episode (3 parallel downloaders, 1 serialized resolver)
+    // so every completed video is saved to disk right away even if user pauses!
     let doneCount = 0;
     let cursor = 0;
     const dlWorker = async () => {
@@ -679,33 +661,43 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
         if (fs.existsSync(filePath) && fs.statSync(filePath).size > 10000) {
           savedFiles.push(filePath);
           doneCount++;
-          if (onProgress) onProgress({ percent: Math.round(25 + (doneCount / total) * 72), message: `RedNote #${epNum} (${doneCount}/${total})` });
+          if (onProgress) onProgress({ percent: Math.round((doneCount / total) * 100), message: `RedNote #${epNum} (${doneCount}/${total})`, completedFile: filePath, saveDir });
           continue;
         }
-        const qMap = rednoteQualitiesCache.get(String(item.vidId || '')) || {};
-        const mp4Url = qMap[quality] || rednoteBestUrlCache.get(String(item.vidId || '')) || item.mp4Url || rednoteUrlCache.get(String(item.vidId || '')) || '';
+
+        const vidKey = String(item.vidId || '');
+        if (!rednoteUrlCache.has(vidKey) && !item.mp4Url && item.noteUrl) {
+          if (onProgress) onProgress({ percent: Math.round((doneCount / total) * 100), message: `កំពុងទាញយក RedNote #${epNum} (${doneCount}/${total})...`, saveDir });
+          await resolveRednoteUrl(item.noteUrl, vidKey, { priority: true }).catch(() => {});
+        }
+        if (signal.aborted) return;
+
+        const qMap = rednoteQualitiesCache.get(vidKey) || {};
+        const mp4Url = qMap[quality] || rednoteBestUrlCache.get(vidKey) || item.mp4Url || rednoteUrlCache.get(vidKey) || '';
         if (!mp4Url) {
           doneCount++;
           continue;
         }
-        const res = await fetch(mp4Url, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-            Referer: 'https://www.xiaohongshu.com/',
-          },
-          redirect: 'follow',
-          signal: AbortSignal.timeout(120000),
-        });
-        if (res.ok) {
-          const buf = Buffer.from(await res.arrayBuffer());
-          await fsp.writeFile(filePath, buf);
-          savedFiles.push(filePath);
-          doneCount++;
-          if (onProgress) onProgress({ percent: Math.round(25 + (doneCount / total) * 72), message: `កំពុងទាញយក RedNote ${doneCount}/${total}...`, completedFile: filePath });
-          continue;
-        }
+        try {
+          const res = await fetch(mp4Url, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+              Referer: 'https://www.xiaohongshu.com/',
+            },
+            redirect: 'follow',
+            signal: AbortSignal.timeout(120000),
+          });
+          if (res.ok) {
+            const buf = Buffer.from(await res.arrayBuffer());
+            await fsp.writeFile(filePath, buf);
+            savedFiles.push(filePath);
+            doneCount++;
+            if (onProgress) onProgress({ percent: Math.round((doneCount / total) * 100), message: `បានរក្សាទុក RedNote #${epNum} (${doneCount}/${total})`, completedFile: filePath, saveDir });
+            continue;
+          }
+        } catch {}
         doneCount++;
-        if (onProgress) onProgress({ percent: Math.round(25 + (doneCount / total) * 72), message: `កំពុងទាញយក RedNote ${doneCount}/${total}...` });
+        if (onProgress) onProgress({ percent: Math.round((doneCount / total) * 100), message: `កំពុងទាញយក RedNote ${doneCount}/${total}...`, saveDir });
       }
     };
     await Promise.all([dlWorker(), dlWorker(), dlWorker()]);
@@ -714,7 +706,7 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
       return { ok: true, paused: true, files: savedFiles, saveDir };
     }
     activeAbortController = null;
-    if (onProgress) onProgress({ percent: 100, message: `ទាញយក RedNote ជោគជ័យ ${savedFiles.length} វីដេអូ!` });
+    if (onProgress) onProgress({ percent: 100, message: `ទាញយក RedNote ជោគជ័យ ${savedFiles.length} វីដេអូ!`, saveDir });
     return { ok: true, files: savedFiles, saveDir };
   }
 
