@@ -397,7 +397,11 @@ async function ensurePreviewServer(tempDir) {
           };
           if (req.headers.range) headers.Range = req.headers.range;
           const ac = new AbortController();
-          req.on('close', () => { try { ac.abort(); } catch {} });
+          res.on('close', () => {
+            if (!res.writableFinished) {
+              try { ac.abort(); } catch {}
+            }
+          });
           const cdnRes = await fetch(mp4Url, { headers, redirect: 'follow', signal: ac.signal });
           const outHeaders = { 'Access-Control-Allow-Origin': '*' };
           for (const k of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
@@ -406,7 +410,10 @@ async function ensurePreviewServer(tempDir) {
           }
           res.writeHead(cdnRes.status, outHeaders);
           if (cdnRes.body) {
-            return Readable.fromWeb(cdnRes.body).pipe(res);
+            const nodeStream = Readable.fromWeb(cdnRes.body);
+            nodeStream.on('error', () => { try { res.end(); } catch {} });
+            res.on('error', () => { try { nodeStream.destroy(); } catch {} });
+            return nodeStream.pipe(res);
           }
           return res.end();
         }
