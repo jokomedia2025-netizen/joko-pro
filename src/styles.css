@@ -6701,3 +6701,34 @@ body {
   border: 2px solid #ffffff !important;
   box-shadow: 0 0 14px var(--theme-glow, rgba(139, 92, 246, 0.65));
 }
+
+.tl-transform-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px;
+  border-radius: 9px;
+  background: rgba(30, 41, 59, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.tl-live-text-overlay {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.58);
+  color: #fff;
+  font-family: var(--font-khmer);
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+  max-width: 90%;
+  word-break: break-word;
+  z-index: 5;
+}
+
+.tl-clip-text {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.85), rgba(234, 88, 12, 0.85));
+}

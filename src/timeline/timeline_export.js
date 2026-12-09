@@ -40,9 +40,78 @@ function getFxFilter(fxPreset) {
   }
 }
 
+async function extractAudioFromVideo({ videoPath, tempDir }) {
+  if (!videoPath || !fs.existsSync(videoPath)) {
+    throw new Error('Video file not found');
+  }
+  const meta = await probeVideo(videoPath).catch(() => ({ hasAudio: true, durationSec: 5 }));
+  if (meta.hasAudio === false) {
+    throw new Error('វីដេអូនេះមិនមានសំឡេងទេ');
+  }
+  const outDir = path.join(tempDir, 'timeline_audio');
+  fs.mkdirSync(outDir, { recursive: true });
+  const outAudio = path.join(outDir, `extracted_${Date.now()}.m4a`);
+  await new Promise((resolve, reject) => {
+    const proc = spawn(
+      ffmpegPath,
+      ['-y', '-i', videoPath, '-vn', '-c:a', 'aac', '-b:a', '192k', outAudio],
+      { windowsHide: true }
+    );
+    let err = '';
+    proc.stderr.on('data', (d) => { err += d.toString(); });
+    proc.on('error', reject);
+    proc.on('close', (code) => {
+      if (code === 0 && fs.existsSync(outAudio)) resolve();
+      else reject(new Error(`Extract audio failed: ${err.slice(-300)}`));
+    });
+  });
+  return {
+    ok: true,
+    path: outAudio,
+    name: `${path.parse(videoPath).name} (Audio)`,
+    durationSec: meta.durationSec || 5,
+  };
+}
+
+async function ensureBuiltinSfx(tempDir) {
+  const sfxDir = path.join(tempDir, 'timeline_sfx');
+  fs.mkdirSync(sfxDir, { recursive: true });
+  const specs = [
+    { name: 'Ding (សញ្ញា)', file: 'sfx_ding.wav', expr: 'sine=frequency=1046:duration=0.45', af: 'afade=t=out:st=0.08:d=0.35' },
+    { name: 'Pop (លោត)', file: 'sfx_pop.wav', expr: 'sine=frequency=520:duration=0.14', af: 'afade=t=out:st=0.02:d=0.11' },
+    { name: 'Alert (ភ្ញាក់ផ្អើល)', file: 'sfx_alert.wav', expr: 'sine=frequency=880:duration=0.35', af: 'tremolo=f=14:d=0.8,afade=t=out:st=0.15:d=0.2' },
+    { name: 'Bass Hit (បុក)', file: 'sfx_bass.wav', expr: 'sine=frequency=75:duration=0.55', af: 'afade=t=out:st=0.05:d=0.48' },
+  ];
+  const out = [];
+  for (const s of specs) {
+    const fp = path.join(sfxDir, s.file);
+    if (!fs.existsSync(fp)) {
+      await new Promise((resolve) => {
+        const p = spawn(ffmpegPath, ['-y', '-f', 'lavfi', '-i', s.expr, '-af', s.af, fp], { windowsHide: true });
+        p.on('close', resolve);
+        p.on('error', resolve);
+      });
+    }
+    if (fs.existsSync(fp)) {
+      const m = await probeVideo(fp).catch(() => ({ durationSec: 0.5 }));
+      out.push({ name: s.name, path: fp, durationSec: m.durationSec || 0.5 });
+    }
+  }
+  return out;
+}
+
+function escapeDrawtext(txt) {
+  return String(txt || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/:/g, '\\:')
+    .replace(/'/g, "\\'")
+    .replace(/%/g, '\\%');
+}
+
 async function exportTimelineProject({ project, outputDir, onProgress }) {
   const videoClips = Array.isArray(project?.videoClips) ? project.videoClips.filter((c) => c && c.path && fs.existsSync(c.path)) : [];
   const audioClips = Array.isArray(project?.audioClips) ? project.audioClips.filter((c) => c && c.path && fs.existsSync(c.path)) : [];
+  const textClips = Array.isArray(project?.textClips) ? project.textClips.filter((t) => t && String(t.text || '').trim()) : [];
 
   if (!videoClips.length) {
     throw new Error('សូមបន្ថែមវីដេអូយ៉ាងតិច ១ ទៅលើ Video Track ជាមុនសិន!');
@@ -52,7 +121,6 @@ async function exportTimelineProject({ project, outputDir, onProgress }) {
   const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
   const outPath = path.join(outputDir, `Joko_Timeline_${stamp}.mp4`);
 
-  // Probe inputs for stream presence & target resolution
   const probedMeta = new Map();
   for (const c of videoClips) {
     if (!probedMeta.has(c.path)) {
@@ -88,7 +156,6 @@ async function exportTimelineProject({ project, outputDir, onProgress }) {
   const mixAudioLabels = [];
   let totalTimelineSec = 0;
 
-  // Build Video Track clips
   videoClips.forEach((c, i) => {
     const inIdx = inputIndexMap.get(c.path);
     const meta = probedMeta.get(c.path) || {};
@@ -99,15 +166,31 @@ async function exportTimelineProject({ project, outputDir, onProgress }) {
     totalTimelineSec += clipDur;
 
     const fxChain = getFxFilter(c.fxPreset || project?.fxPreset || 'none');
+    const br = Number(c.brightness || 0);
+    const ct = Number(c.contrast ?? 1);
+    const sat = Number(c.saturation ?? 1);
+    const eqManual = (Math.abs(br) > 0.005 || Math.abs(ct - 1) > 0.01 || Math.abs(sat - 1) > 0.01)
+      ? `eq=brightness=${br.toFixed(2)}:contrast=${ct.toFixed(2)}:saturation=${sat.toFixed(2)}`
+      : '';
+
+    const scaleZoom = Math.max(1, Math.min(2.5, Number(c.scale) || 1));
+    const zoomFilter = scaleZoom > 1.01
+      ? `scale=iw*${scaleZoom.toFixed(2)}:ih*${scaleZoom.toFixed(2)},crop=iw/${scaleZoom.toFixed(2)}:ih/${scaleZoom.toFixed(2)}`
+      : '';
+
     const vSteps = [
       `trim=start=${inSec.toFixed(3)}:end=${outSec.toFixed(3)}`,
       'setpts=PTS-STARTPTS',
       speed !== 1 ? `setpts=PTS/${speed.toFixed(4)}` : '',
+      c.flipH ? 'hflip' : '',
+      c.rotate === 90 ? 'transpose=1' : c.rotate === 180 ? 'transpose=1,transpose=1' : c.rotate === 270 ? 'transpose=2' : '',
+      zoomFilter,
       `scale=${targetW}:${targetH}:force_original_aspect_ratio=decrease`,
       `pad=${targetW}:${targetH}:(ow-iw)/2:(oh-ih)/2:black`,
       'setsar=1',
       'fps=30',
       'format=yuv420p',
+      eqManual,
       fxChain,
     ];
     if (Number(c.fadeInSec) > 0) {
@@ -120,7 +203,6 @@ async function exportTimelineProject({ project, outputDir, onProgress }) {
     filterParts.push(`[${inIdx}:v]${vSteps.filter(Boolean).join(',')}[${vLbl}]`);
     vConcatLabels.push(`[${vLbl}]`);
 
-    // Embedded audio of video clip (if not muted)
     const vol = c.muted ? 0 : Math.max(0, Math.min(3, Number(c.volume ?? 1)));
     if (meta.hasAudio && vol > 0.001) {
       const clipStartMs = Math.max(0, Math.round((totalTimelineSec - clipDur) * 1000));
@@ -140,13 +222,33 @@ async function exportTimelineProject({ project, outputDir, onProgress }) {
     }
   });
 
+  let vBaseLabel = vConcatLabels.length === 1 ? 'vbase0' : 'vbase';
   if (vConcatLabels.length === 1) {
-    filterParts.push(`${vConcatLabels[0]}copy[vout]`);
+    filterParts.push(`${vConcatLabels[0]}copy[${vBaseLabel}]`);
   } else {
-    filterParts.push(`${vConcatLabels.join('')}concat=n=${vConcatLabels.length}:v=1:a=0[vout]`);
+    filterParts.push(`${vConcatLabels.join('')}concat=n=${vConcatLabels.length}:v=1:a=0[${vBaseLabel}]`);
   }
 
-  // Build Extra Audio / Voice Sync / BGM / SFX Track clips
+  // Burn in Text Overlays from Track 3
+  let curV = vBaseLabel;
+  textClips.forEach((tc, ti) => {
+    const startSec = Math.max(0, Number(tc.startSec) || 0);
+    const endSec = Math.max(startSec + 0.2, Number(tc.endSec) || startSec + 3);
+    const fontSize = Math.max(18, Math.min(120, Number(tc.fontSize) || 44));
+    const color = String(tc.color || '#ffffff').replace('#', '0x');
+    const yPos = tc.pos === 'top' ? 'h*0.12' : tc.pos === 'middle' ? '(h-text_h)/2' : 'h*0.80';
+    const nextV = ti === textClips.length - 1 ? 'vout' : `vtxt${ti}`;
+    const txt = escapeDrawtext(tc.text);
+    const boxPart = tc.bgBox !== false ? ':box=1:boxcolor=black@0.55:boxborderw=10' : '';
+    filterParts.push(
+      `[${curV}]drawtext=text='${txt}':fontsize=${fontSize}:fontcolor=${color}:x=(w-text_w)/2:y=${yPos}${boxPart}:enable='between(t,${startSec.toFixed(2)},${endSec.toFixed(2)})'[${nextV}]`
+    );
+    curV = nextV;
+  });
+  if (curV !== 'vout') {
+    filterParts.push(`[${curV}]copy[vout]`);
+  }
+
   audioClips.forEach((a, i) => {
     const meta = probedMeta.get(a.path) || {};
     if (meta.hasAudio === false) return;
@@ -165,9 +267,7 @@ async function exportTimelineProject({ project, outputDir, onProgress }) {
       'asetpts=PTS-STARTPTS',
       `volume=${vol.toFixed(3)}`,
     ];
-    if (Number(a.fadeInSec) > 0) {
-      aSteps.push(`afade=t=in:st=0:d=${Number(a.fadeInSec).toFixed(2)}`);
-    }
+    if (Number(a.fadeInSec) > 0) aSteps.push(`afade=t=in:st=0:d=${Number(a.fadeInSec).toFixed(2)}`);
     if (Number(a.fadeOutSec) > 0 && clipDur > Number(a.fadeOutSec)) {
       aSteps.push(`afade=t=out:st=${(clipDur - Number(a.fadeOutSec)).toFixed(2)}:d=${Number(a.fadeOutSec).toFixed(2)}`);
     }
@@ -236,4 +336,6 @@ async function exportTimelineProject({ project, outputDir, onProgress }) {
 
 module.exports = {
   exportTimelineProject,
+  extractAudioFromVideo,
+  ensureBuiltinSfx,
 };

@@ -91,6 +91,7 @@ contextBridge.exposeInMainWorld('joko', {
 
   timelineSelectMedia: (kind) => ipcRenderer.invoke('timeline:selectMedia', kind),
   timelineListEffects: () => ipcRenderer.invoke('timeline:listEffects'),
+  timelineExtractAudio: (videoPath) => ipcRenderer.invoke('timeline:extractAudio', videoPath),
   timelineExport: (project) => ipcRenderer.invoke('timeline:export', project),
   onTimelineProgress: (cb) => {
     const handler = (_e, data) => cb(data);

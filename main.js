@@ -9,7 +9,7 @@ const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
 const { autoTranslateCues, autoTranscribeVideo, checkAiPool, checkOllamaStatus, ensureOllamaRunning, setupOllamaOneClick } = require('./src/auto_ai');
 const { parseVipInput, downloadVipItems, cancelVipTask, loginRednote } = require('./src/vip/vip_service');
-const { exportTimelineProject } = require('./src/timeline/timeline_export');
+const { exportTimelineProject, extractAudioFromVideo, ensureBuiltinSfx } = require('./src/timeline/timeline_export');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -720,6 +720,8 @@ function registerIpc() {
     const effectDir = path.join(ROOT_DIR, 'Effect');
     const items = [];
     try {
+      const builtins = await ensureBuiltinSfx(TEMP_DIR).catch(() => []);
+      items.push(...builtins);
       if (fs.existsSync(effectDir)) {
         for (const f of fs.readdirSync(effectDir)) {
           if (/\.(mp3|wav|m4a|ogg)$/i.test(f)) {
@@ -731,6 +733,14 @@ function registerIpc() {
       }
     } catch {}
     return items;
+  });
+
+  ipcMain.handle('timeline:extractAudio', async (_evt, videoPath) => {
+    try {
+      return await extractAudioFromVideo({ videoPath, tempDir: TEMP_DIR });
+    } catch (err) {
+      return { ok: false, error: err.message || 'Extract audio failed' };
+    }
   });
 
   ipcMain.handle('timeline:export', async (event, project) => {

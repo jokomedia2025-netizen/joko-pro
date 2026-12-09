@@ -1024,10 +1024,11 @@
         <div class="tl-upper">
           <!-- Left: Inspector & Effects -->
           <div class="tl-inspector">
-            <div class="tl-ins-tabs">
-              <button class="tl-ins-tab active" data-tltab="clip">🎛️ កែ Clip</button>
-              <button class="tl-ins-tab" data-tltab="fx">✨ Effect</button>
-              <button class="tl-ins-tab" data-tltab="sfx">🔊 ភ្លេង &amp; SFX</button>
+            <div class="tl-ins-tabs" style="grid-template-columns: repeat(4, 1fr);">
+              <button class="tl-ins-tab active" data-tltab="clip">🎛️ Clip</button>
+              <button class="tl-ins-tab" data-tltab="fx">✨ FX</button>
+              <button class="tl-ins-tab" data-tltab="sfx">🔊 SFX</button>
+              <button class="tl-ins-tab" data-tltab="text">📝 Text</button>
             </div>
 
             <div class="tl-ins-pane active" id="tlPaneClip">
@@ -1050,6 +1051,25 @@
                   <span>🌆 Fade Out (<b id="tlValFadeOut">0.0s</b>)</span>
                   <input type="range" id="tlInpFadeOut" min="0" max="3" step="0.1" value="0" />
                 </label>
+                <div id="tlRowTransform" class="tl-transform-box">
+                  <label class="tl-field-row">
+                    <span>🔎 ពង្រីក Scale (<b id="tlValScale">1.00x</b>)</span>
+                    <input type="range" id="tlInpScale" min="1.0" max="2.0" step="0.05" value="1.0" />
+                  </label>
+                  <label class="tl-field-row">
+                    <span>☀️ ពន្លឺ Brightness (<b id="tlValBright">0.00</b>)</span>
+                    <input type="range" id="tlInpBright" min="-0.4" max="0.4" step="0.02" value="0" />
+                  </label>
+                  <label class="tl-field-row">
+                    <span>🎨 ពណ៌ Saturation (<b id="tlValSat">1.00</b>)</span>
+                    <input type="range" id="tlInpSat" min="0" max="2" step="0.05" value="1.0" />
+                  </label>
+                  <div style="display:flex;gap:6px;margin-top:4px;">
+                    <button class="vip-mini-btn" id="btnTlFlipH">↔️ Flip</button>
+                    <button class="vip-mini-btn" id="btnTlRotate">🔄 Rotate</button>
+                    <button class="vip-mini-btn" id="btnTlExtractAudioClip">🎵 បំបែកសំឡេង</button>
+                  </div>
+                </div>
                 <div class="tl-sync-row" id="tlRowSync">
                   <span>🎯 តម្រូវមាត់ (Sync): <b id="tlValStart">0.00s</b></span>
                   <div style="display:flex;gap:6px;margin-top:4px;">
@@ -1077,12 +1097,39 @@
               <div class="tl-sfx-list" id="tlSfxList"></div>
               <button class="btn-modal-confirm sheen-btn" id="btnTlBrowseAudio" style="width:100%;margin-top:8px;padding:7px;">➕ ជ្រើសរើសភ្លេង / SFX ពីម៉ាស៊ីន</button>
             </div>
+
+            <div class="tl-ins-pane" id="tlPaneText">
+              <label class="tl-field-row">
+                <span>📝 អក្សរលើវីដេអូ (Text Overlay)</span>
+                <input type="text" id="tlTxtInput" class="vip-url-input" placeholder="សរសេរអក្សរខ្មែរ ឬ English..." style="padding:6px 9px;" />
+              </label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                <label class="tl-field-row">
+                  <span>📏 ទំហំ</span>
+                  <input type="number" id="tlTxtSize" class="vip-range-inp" value="44" min="18" max="120" style="width:100%;" />
+                </label>
+                <label class="tl-field-row">
+                  <span>🎨 ពណ៌</span>
+                  <input type="color" id="tlTxtColor" value="#ffffff" style="width:100%;height:28px;border-radius:6px;border:none;background:transparent;" />
+                </label>
+              </div>
+              <label class="tl-field-row">
+                <span>📍 ទីតាំង</span>
+                <select id="tlTxtPos" class="ollama-input" style="padding:5px 8px;">
+                  <option value="bottom">ខាងក្រោម (Bottom)</option>
+                  <option value="middle">កណ្តាល (Middle)</option>
+                  <option value="top">ខាងលើ (Top)</option>
+                </select>
+              </label>
+              <button class="btn-modal-confirm sheen-btn" id="btnTlAddText" style="width:100%;padding:7px;">➕ បន្ថែមអក្សរលើ Track 3</button>
+            </div>
           </div>
 
           <!-- Right: Live Preview Player -->
           <div class="tl-preview-pane">
             <div class="tl-video-stage">
               <video id="tlPreviewVideo" class="tl-preview-video" playsinline></video>
+              <div class="tl-live-text-overlay hidden" id="tlLiveTextOverlay"></div>
               <div class="vip-player-empty" id="tlPlayerEmpty">
                 <div style="font-size:28px;margin-bottom:6px;">🎞️</div>
                 <div>បន្ថែមវីដេអូ ឬចុច "ទាញពីវីដេអូបច្ចុប្បន្ន"</div>
@@ -1100,15 +1147,19 @@
         </div>
 
         <!-- Lower: Multi-Track Timeline -->
-        <div class="tl-lower">
+        <div class="tl-lower" style="height:255px;">
           <div class="tl-track-toolbar">
+            <button class="vip-mini-btn" id="btnTlUndo" title="Undo (Ctrl+Z)">↩️ Undo</button>
+            <button class="vip-mini-btn" id="btnTlRedo" title="Redo (Ctrl+Y)">↪️ Redo</button>
             <button class="vip-mini-btn" id="btnTlSplit">✂️ Split (កាត់)</button>
-            <button class="vip-mini-btn" id="btnTlDelete" style="color:#fca5a5;">🗑️ លុប Clip</button>
+            <button class="vip-mini-btn" id="btnTlExtractAudio" style="border-color:rgba(56,189,248,0.45);color:#7dd3fc;">🎵 បំបែកសំឡេង</button>
+            <button class="vip-mini-btn" id="btnTlDuplicate">📋 ចម្លង</button>
+            <button class="vip-mini-btn" id="btnTlDelete" style="color:#fca5a5;">🗑️ លុប</button>
             <button class="vip-mini-btn" id="btnTlBarSyncLeft">⏪ -0.1s</button>
             <button class="vip-mini-btn" id="btnTlBarSyncRight">⏩ +0.1s</button>
             <div style="flex:1;"></div>
             <span style="font-size:11px;color:#94a3b8;">🔍 Zoom</span>
-            <input type="range" id="tlZoomSlider" min="18" max="120" value="48" style="width:110px;" />
+            <input type="range" id="tlZoomSlider" min="18" max="120" value="48" style="width:100px;" />
           </div>
 
           <div class="tl-tracks-scroll" id="tlTracksScroll">
@@ -1120,8 +1171,12 @@
               <div class="tl-track-lane" id="tlLaneVideo"></div>
             </div>
             <div class="tl-track-row">
-              <div class="tl-track-label">🎵 Audio / SFX</div>
+              <div class="tl-track-label">🎙️ Audio / SFX</div>
               <div class="tl-track-lane" id="tlLaneAudio"></div>
+            </div>
+            <div class="tl-track-row">
+              <div class="tl-track-label">📝 Text</div>
+              <div class="tl-track-lane" id="tlLaneText"></div>
             </div>
           </div>
         </div>
