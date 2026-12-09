@@ -2979,6 +2979,7 @@
   const vipPlayerEmpty = document.getElementById('vipPlayerEmpty');
   const btnVipPrevEp = document.getElementById('btnVipPrevEp');
   const btnVipNextEp = document.getElementById('btnVipNextEp');
+  const vipQualitySelect = document.getElementById('vipQualitySelect');
   const btnVipSendToEditor = document.getElementById('btnVipSendToEditor');
 
   const VIP_I18N = {
@@ -3055,6 +3056,7 @@
 
   let vipPlatform = 'auto';
   let vipLastClickedEp = null;
+  let vipDownloadInProgress = false;
   let vipState = { platform: 'hongguo', series: null, video: null, previewBaseUrl: '', selectedEps: new Set(), playingIdx: -1, lastFiles: [], lastSaveDir: '' };
   window.addEventListener('joko:langchange', applyVipLanguage);
   applyVipLanguage();
@@ -3080,8 +3082,9 @@
     if (!vipState.series || !vipState.series.episodes[idx]) return;
     vipState.playingIdx = idx;
     const ep = vipState.series.episodes[idx];
+    const q = (vipQualitySelect && vipQualitySelect.value) || 'auto';
     const url = vipState.platform === 'rednote'
-      ? `${vipState.previewBaseUrl}?noteUrl=${encodeURIComponent(ep.noteUrl || '')}&noteId=${encodeURIComponent(ep.vidId || '')}&mp4Url=${encodeURIComponent(ep.mp4Url || '')}`
+      ? `${vipState.previewBaseUrl}?noteUrl=${encodeURIComponent(ep.noteUrl || '')}&noteId=${encodeURIComponent(ep.vidId || '')}&mp4Url=${encodeURIComponent(ep.mp4Url || '')}&quality=${encodeURIComponent(q)}`
       : `${vipState.previewBaseUrl}?seriesId=${encodeURIComponent(vipState.series.id)}&vidId=${encodeURIComponent(ep.vidId || '')}&epNum=${encodeURIComponent(ep.epNum)}`;
     if (vipPlayerEmpty) vipPlayerEmpty.style.display = 'none';
     if (vipPreviewVideo) {
@@ -3144,9 +3147,20 @@
   if (api.onVipProgress) {
     api.onVipProgress((data) => {
       if (!data) return;
+      if (data.completedFile && !vipState.lastFiles.includes(data.completedFile)) {
+        vipState.lastFiles.push(data.completedFile);
+      }
       if (vipStatusText && data.message) vipStatusText.textContent = data.message;
       if (vipProgressFill && typeof data.percent === 'number') {
         vipProgressFill.style.width = `${Math.max(0, Math.min(100, data.percent))}%`;
+      }
+    });
+  }
+
+  if (vipQualitySelect) {
+    vipQualitySelect.addEventListener('change', () => {
+      if (vipState.platform === 'rednote' && vipState.playingIdx >= 0) {
+        playVipEpisode(vipState.playingIdx);
       }
     });
   }
@@ -3274,15 +3288,18 @@
       if (curEp) eps = [curEp];
     }
     if ((vipState.platform === 'hongguo' || vipState.platform === 'rednote') && !eps.length) return [];
+    vipDownloadInProgress = true;
     if (btnVipDownload) btnVipDownload.disabled = true;
     if (btnVipPause) btnVipPause.classList.remove('hidden');
     if (vipProgressFill) vipProgressFill.style.width = '8%';
+    const q = (vipQualitySelect && vipQualitySelect.value) || 'max';
     try {
       const res = await api.vipDownload({
         platform: vipState.platform,
         series: vipState.series,
         episodes: eps,
         video: vipState.video,
+        quality: q === 'auto' ? 'max' : q,
       });
       if (!res || !res.ok) {
         showToast(`ទាញយកបរាជ័យ: ${(res && res.error) || 'Error'}`, 'error', 3600);
@@ -3293,6 +3310,7 @@
       updateVipSelectionUi();
       return vipState.lastFiles;
     } finally {
+      vipDownloadInProgress = false;
       if (btnVipPause) btnVipPause.classList.add('hidden');
       updateVipSelectionUi();
     }
@@ -3310,6 +3328,18 @@
   if (btnVipSendToEditor) {
     btnVipSendToEditor.addEventListener('click', async () => {
       const s = getVipStrings();
+      // If a batch download is already running, do NOT interrupt it — let it finish in background!
+      if (vipDownloadInProgress) {
+        if (vipPreviewVideo) vipPreviewVideo.pause();
+        if (vipModal) vipModal.classList.add('hidden');
+        if (vipState.lastFiles.length) {
+          await addVideoPaths(vipState.lastFiles);
+          showToast(`បានបញ្ចូល ${vipState.lastFiles.length} វីដេអូ (ការទាញយកនៅសល់កំពុងបន្តនៅផ្ទៃខាងក្រោយ!)`, 'success', 3600);
+        } else {
+          showToast('ការទាញយកកំពុងដំណើរការនៅផ្ទៃខាងក្រោយរហូតដល់ចប់!', 'info', 3400);
+        }
+        return;
+      }
       btnVipSendToEditor.disabled = true;
       btnVipSendToEditor.textContent = s.sending;
       try {

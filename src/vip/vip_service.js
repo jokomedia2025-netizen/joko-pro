@@ -22,6 +22,7 @@ let previewCacheDir = path.join(os.tmpdir(), 'joko_vip_preview');
 let activeAbortController = null;
 const rednoteUrlCache = new Map();
 const rednoteBestUrlCache = new Map();
+const rednoteQualitiesCache = new Map();
 const rednoteResolveInflight = new Map();
 let rednoteWorkerProc = null;
 let rednoteWorkerNextId = 1;
@@ -61,7 +62,7 @@ function getRednoteWorker() {
         if (msg.id && rednoteWorkerPending.has(msg.id)) {
           const w = rednoteWorkerPending.get(msg.id);
           rednoteWorkerPending.delete(msg.id);
-          if (msg.ok && msg.mp4Url) w.resolve({ mp4Url: msg.mp4Url, bestUrl: msg.bestUrl || msg.mp4Url });
+          if (msg.ok && msg.mp4Url) w.resolve({ mp4Url: msg.mp4Url, bestUrl: msg.bestUrl || msg.mp4Url, qualities: msg.qualities || {} });
           else w.reject(new Error(msg.error || 'Resolve failed'));
         }
       } catch {}
@@ -99,8 +100,10 @@ function resolveRednoteUrl(noteUrl, noteId, { priority = false } = {}) {
         clearTimeout(timer);
         const pUrl = typeof resObj === 'string' ? resObj : resObj?.mp4Url;
         const bUrl = typeof resObj === 'string' ? resObj : (resObj?.bestUrl || pUrl);
+        const qMap = typeof resObj === 'object' ? (resObj?.qualities || {}) : {};
         if (pUrl && key) rednoteUrlCache.set(key, pUrl);
         if (bUrl && key) rednoteBestUrlCache.set(key, bUrl);
+        if (key && Object.keys(qMap).length) rednoteQualitiesCache.set(key, qMap);
         resolve(pUrl);
       },
       reject: (err) => {
@@ -396,9 +399,14 @@ async function ensurePreviewServer(tempDir) {
         if (u.pathname === '/preview/rednote') {
           const noteUrl = u.searchParams.get('noteUrl') || '';
           const noteId = u.searchParams.get('noteId') || '';
+          const quality = u.searchParams.get('quality') || 'auto';
           let mp4Url = u.searchParams.get('mp4Url') || rednoteUrlCache.get(noteId) || '';
           if (!mp4Url) {
             mp4Url = await resolveRednoteUrl(noteUrl, noteId, { priority: true });
+          }
+          if (quality && quality !== 'auto') {
+            const qMap = rednoteQualitiesCache.get(noteId);
+            if (qMap && qMap[quality]) mp4Url = qMap[quality];
           }
           if (!mp4Url) {
             res.writeHead(404);
@@ -599,7 +607,7 @@ async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress 
   };
 }
 
-async function downloadVipItems({ platform, series, episodes = [], video = null, downloadsDir, onProgress }) {
+async function downloadVipItems({ platform, series, episodes = [], video = null, quality = 'max', downloadsDir, onProgress }) {
   cancelVipTask();
   activeAbortController = new AbortController();
   const signal = activeAbortController.signal;
@@ -674,7 +682,8 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
           if (onProgress) onProgress({ percent: Math.round(25 + (doneCount / total) * 72), message: `RedNote #${epNum} (${doneCount}/${total})` });
           continue;
         }
-        const mp4Url = rednoteBestUrlCache.get(String(item.vidId || '')) || item.mp4Url || rednoteUrlCache.get(String(item.vidId || '')) || '';
+        const qMap = rednoteQualitiesCache.get(String(item.vidId || '')) || {};
+        const mp4Url = qMap[quality] || rednoteBestUrlCache.get(String(item.vidId || '')) || item.mp4Url || rednoteUrlCache.get(String(item.vidId || '')) || '';
         if (!mp4Url) {
           doneCount++;
           continue;
@@ -691,6 +700,9 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
           const buf = Buffer.from(await res.arrayBuffer());
           await fsp.writeFile(filePath, buf);
           savedFiles.push(filePath);
+          doneCount++;
+          if (onProgress) onProgress({ percent: Math.round(25 + (doneCount / total) * 72), message: `កំពុងទាញយក RedNote ${doneCount}/${total}...`, completedFile: filePath });
+          continue;
         }
         doneCount++;
         if (onProgress) onProgress({ percent: Math.round(25 + (doneCount / total) * 72), message: `កំពុងទាញយក RedNote ${doneCount}/${total}...` });
@@ -739,6 +751,7 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
     }
     await fsp.writeFile(filePath, rawBuffer);
     savedFiles.push(filePath);
+    if (onProgress) onProgress({ percent: Math.round(((idx + 1) / total) * 100), message: `EP ${epNum} រួចរាល់ (${idx + 1}/${total})`, completedFile: filePath });
   }
 
   activeAbortController = null;
