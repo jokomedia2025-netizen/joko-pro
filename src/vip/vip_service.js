@@ -335,9 +335,9 @@ async function ensurePreviewServer(tempDir) {
   return previewPort;
 }
 
-function getRednoteProfileDir(tempDir) {
-  const base = tempDir || path.join(__dirname, '..', '..', 'temp');
-  return path.join(base, 'rednote_profile');
+function getRednoteProfileDir() {
+  const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), '.jokopro');
+  return path.join(localApp, 'JokoPro', 'rednote_profile');
 }
 
 function runRednoteBridge(args, { onProgress, signal } = {}) {
