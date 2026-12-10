@@ -27,7 +27,7 @@
       border-radius: 99px; padding: 2px 10px; font-size: 11px; font-weight: 600;
     }
     .status {
-      color: #94a3b8; font-size: 11.5px; max-width: 360px;
+      color: #94a3b8; font-size: 11.5px; max-width: 380px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .btn {
@@ -61,71 +61,93 @@
   </div>
   <iframe id="hgFrame" class="frame" src="/" allow="autoplay; fullscreen"></iframe>
   <script>
-    const joko = window.joko;
     const statusEl = document.getElementById('hgStreamStatus');
     const badgeEl = document.getElementById('hgTotalBadge');
     const btnSync = document.getElementById('btnHgSync');
     const btnDl = document.getElementById('btnHgDownload');
     const btnSend = document.getElementById('btnHgSendToJoko');
+    const btnFolder = document.getElementById('btnHgOpenFolder');
+    const btnReload = document.getElementById('btnHgReload');
     const hgFrame = document.getElementById('hgFrame');
-    let serverUrl = window.location.origin + '/';
     let lastDownloadedMp4 = '';
+    let lastStreamKey = '';
+    let isBusyStatus = false;
 
-    if (joko?.onHuangguoSyncDone) {
-      joko.onHuangguoSyncDone((res) => {
+    async function pollActiveStream() {
+      if (isBusyStatus) return;
+      try {
+        const res = await fetch('/api/active-stream');
+        const data = await res.json();
+        const s = data?.stream;
+        if (s && s.vid) {
+          const key = `${s.vid}_${s.ep}`;
+          if (key !== lastStreamKey) {
+            lastStreamKey = key;
+            statusEl.textContent = `▶ កំពុងចាក់៖ ${s.title || s.vid} · ភាគ ${s.ep}`;
+            statusEl.style.color = '#86efac';
+          }
+        }
+      } catch {}
+    }
+    setInterval(pollActiveStream, 1200);
+
+    if (window.joko?.onHuangguoSyncDone) {
+      window.joko.onHuangguoSyncDone((res) => {
         if (!res || !res.ok) return;
         badgeEl.textContent = `${res.total} រឿង · 6×6`;
         if (res.addedCount > 0) {
           statusEl.textContent = `✨ រកឃើញរឿងថ្មី +${res.addedCount} រឿង (សរុប ${res.total})!`;
           statusEl.style.color = '#fde047';
-          if (serverUrl) hgFrame.src = serverUrl + '?t=' + Date.now();
+          hgFrame.src = '/?t=' + Date.now();
         }
-      });
-    }
-
-    if (joko?.onHuangguoStream) {
-      joko.onHuangguoStream((info) => {
-        if (!info || !info.vid) return;
-        statusEl.textContent = `▶ កំពុងចាក់៖ ${info.title || info.vid} · ភាគ ${info.ep}`;
-        statusEl.style.color = '#86efac';
       });
     }
 
     btnSync.addEventListener('click', async () => {
       btnSync.disabled = true;
+      isBusyStatus = true;
       const orig = btnSync.textContent;
       btnSync.textContent = '⏳ កំពុងឆែក...';
+      statusEl.textContent = '⏳ កំពុងទាញរឿងថ្មីៗពី huangguoai.com...';
+      statusEl.style.color = '#fde047';
       try {
-        const res = await joko.huangguoSyncCatalog();
+        const resp = await fetch('/api/sync-catalog', { method: 'POST' });
+        const res = await resp.json();
         if (res && res.ok) {
           badgeEl.textContent = `${res.total} រឿង · 6×6`;
           statusEl.textContent = res.addedCount > 0
             ? `✨ បានបន្ថែមរឿងថ្មី +${res.addedCount} រឿង!`
             : `✅ បញ្ជីរឿងទាន់សម័យហើយ (${res.total} រឿង)`;
           statusEl.style.color = res.addedCount > 0 ? '#fde047' : '#86efac';
-          if (res.addedCount > 0 && serverUrl) hgFrame.src = serverUrl + '?t=' + Date.now();
+          if (res.addedCount > 0) hgFrame.src = '/?t=' + Date.now();
         }
       } catch (err) {
         statusEl.textContent = `❌ ${err.message}`;
+        statusEl.style.color = '#fca5a5';
       } finally {
         btnSync.disabled = false;
         btnSync.textContent = orig;
+        setTimeout(() => { isBusyStatus = false; }, 3500);
       }
     });
 
     btnDl.addEventListener('click', async () => {
       btnDl.disabled = true;
+      isBusyStatus = true;
       const orig = btnDl.textContent;
       btnDl.textContent = '⏳ កំពុងទាញយក MP4...';
+      statusEl.textContent = '⏳ កំពុងទាញយកវីដេអូ MP4 តាម FFmpeg...';
+      statusEl.style.color = '#fde047';
       try {
-        const res = await joko.huangguoDownloadCurrent();
+        const resp = await fetch('/api/download-current', { method: 'POST' });
+        const res = await resp.json();
         if (res && res.ok && res.filePath) {
           lastDownloadedMp4 = res.filePath;
           statusEl.textContent = `✅ ទាញយករួច៖ ${res.filePath.split(/[\\/]/).pop()}`;
           statusEl.style.color = '#67e8f9';
           btnSend.style.display = 'inline-block';
         } else {
-          statusEl.textContent = `⚠️ ${res?.error || 'សូមចុចចាក់រឿងណាមួយជាមុនសិន'}`;
+          statusEl.textContent = `⚠️ ${res?.error || 'សូមចុចចាក់រឿងណាមួយជាមុនសិន!'}`;
           statusEl.style.color = '#fca5a5';
         }
       } catch (err) {
@@ -134,19 +156,30 @@
       } finally {
         btnDl.disabled = false;
         btnDl.textContent = orig;
+        setTimeout(() => { isBusyStatus = false; }, 4500);
       }
     });
 
-    btnSend.addEventListener('click', () => {
-      if (lastDownloadedMp4) joko.huangguoSendToQueue(lastDownloadedMp4);
+    btnSend.addEventListener('click', async () => {
+      if (!lastDownloadedMp4) return;
+      await fetch('/api/send-to-queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filePath: lastDownloadedMp4 }),
+      });
     });
-    document.getElementById('btnHgOpenFolder').addEventListener('click', () => {
-      joko.huangguoOpenFolder();
+
+    btnFolder.addEventListener('click', async () => {
+      try {
+        await fetch('/api/open-folder', { method: 'POST' });
+        statusEl.textContent = '📂 បានបើកថត HuangGuo_Downloads';
+        statusEl.style.color = '#67e8f9';
+      } catch {}
     });
-    document.getElementById('btnHgReload').addEventListener('click', () => {
-      if (serverUrl) hgFrame.src = serverUrl + '?t=' + Date.now();
+
+    btnReload.addEventListener('click', () => {
+      hgFrame.src = '/?t=' + Date.now();
     });
   </script>
 </body>
 </html>
-

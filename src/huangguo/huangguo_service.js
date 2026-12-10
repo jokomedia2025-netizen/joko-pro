@@ -383,12 +383,13 @@ function handleProxyImg(targetUrl, distDir, res) {
   }).on('error', sendFallback);
 }
 
-async function startHuangguoServer(baseDir, onStreamChange) {
+async function startHuangguoServer(baseDir, options = {}) {
   if (serverInstance && serverPort > 0) {
     return `http://127.0.0.1:${serverPort}/`;
   }
 
   const distDir = path.join(baseDir, 'dist');
+  const { onStreamChange, downloadDir, onOpenFolder, onSendToQueue } = options;
 
   serverInstance = http.createServer(async (req, res) => {
     try {
@@ -521,6 +522,45 @@ async function startHuangguoServer(baseDir, onStreamChange) {
         const hostHtmlPath = path.join(baseDir, 'huangguo_host.html');
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         fs.createReadStream(hostHtmlPath).pipe(res);
+        return;
+      }
+
+      if (pathname === '/api/active-stream') {
+        return sendJson(res, 200, { ok: true, stream: lastActiveStream });
+      }
+
+      if (pathname === '/api/sync-catalog') {
+        const result = await syncLatestCatalog(baseDir, 3);
+        return sendJson(res, 200, result);
+      }
+
+      if (pathname === '/api/download-current') {
+        try {
+          const outDir = downloadDir || path.join(baseDir, '..', '..', 'output', 'HuangGuo_Downloads');
+          const filePath = await downloadActiveStreamToMp4(outDir);
+          return sendJson(res, 200, { ok: true, filePath });
+        } catch (err) {
+          return sendJson(res, 200, { ok: false, error: err.message || 'Download failed' });
+        }
+      }
+
+      if (pathname === '/api/open-folder') {
+        if (onOpenFolder) await onOpenFolder();
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (pathname === '/api/send-to-queue') {
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', () => {
+          try {
+            const parsed = JSON.parse(body || '{}');
+            if (parsed.filePath && onSendToQueue) onSendToQueue(parsed.filePath);
+            sendJson(res, 200, { ok: true });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err.message });
+          }
+        });
         return;
       }
 

@@ -702,12 +702,26 @@ function registerIpc() {
   let huangguoWindow = null;
 
   ipcMain.handle('huangguo:open', async () => {
-    const serverUrl = await startHuangguoServer(path.join(__dirname, 'src', 'huangguo'), (info) => {
-      try {
-        if (huangguoWindow && !huangguoWindow.isDestroyed()) {
-          huangguoWindow.webContents.send('huangguo:stream', info);
+    const dlDir = path.join(OUTPUT_DIR, 'HuangGuo_Downloads');
+    const serverUrl = await startHuangguoServer(path.join(__dirname, 'src', 'huangguo'), {
+      downloadDir: dlDir,
+      onOpenFolder: async () => {
+        fs.mkdirSync(dlDir, { recursive: true });
+        await shell.openPath(dlDir);
+      },
+      onSendToQueue: (filePath) => {
+        if (mainWindow && !mainWindow.isDestroyed() && filePath) {
+          mainWindow.webContents.send('huangguo:addVideo', filePath);
+          mainWindow.focus();
         }
-      } catch {}
+      },
+      onStreamChange: (info) => {
+        try {
+          if (huangguoWindow && !huangguoWindow.isDestroyed()) {
+            huangguoWindow.webContents.send('huangguo:stream', info);
+          }
+        } catch {}
+      },
     });
 
     if (huangguoWindow && !huangguoWindow.isDestroyed()) {
