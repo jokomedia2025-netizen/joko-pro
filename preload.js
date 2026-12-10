@@ -95,22 +95,13 @@ contextBridge.exposeInMainWorld('joko', {
   },
 
   openTimelineStudio: (payload) => ipcRenderer.invoke('timeline:openStudio', payload),
-  timelineProbe: (filePath) => ipcRenderer.invoke('timeline:probe', filePath),
-  timelineExtractAudio: (videoPath) => ipcRenderer.invoke('timeline:extractAudio', videoPath),
-  timelineWaveform: (filePath, buckets) => ipcRenderer.invoke('timeline:waveform', filePath, buckets),
-  timelineThumbnails: (videoPath, count) => ipcRenderer.invoke('timeline:thumbnails', videoPath, count),
-  timelineSelectMedia: (kind) => ipcRenderer.invoke('timeline:selectMedia', kind),
-  timelineReadSrt: (srtPath) => ipcRenderer.invoke('timeline:readSrt', srtPath),
-  timelineSaveDialog: (defaultName) => ipcRenderer.invoke('timeline:saveDialog', defaultName),
-  timelineExport: (project, outputPath) => ipcRenderer.invoke('timeline:export', project, outputPath),
+  studioSwitchEngine: (engine) => ipcRenderer.invoke('studio:switchEngine', engine),
+  studioReload: () => ipcRenderer.invoke('studio:reload'),
+  studioOpenFolder: (filePath) => ipcRenderer.invoke('studio:openFolder', filePath),
+  studioCopyText: (text) => ipcRenderer.invoke('studio:copyText', text),
   onTimelineInit: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('timeline:init', handler);
     return () => ipcRenderer.removeListener('timeline:init', handler);
-  },
-  onTimelineExportProgress: (cb) => {
-    const handler = (_e, data) => cb(data);
-    ipcRenderer.on('timeline:exportProgress', handler);
-    return () => ipcRenderer.removeListener('timeline:exportProgress', handler);
   },
 });

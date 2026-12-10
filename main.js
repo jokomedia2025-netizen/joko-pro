@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Readable } = require('stream');
-const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, protocol } = require('electron');
+const { app, BrowserWindow, BaseWindow, WebContentsView, ipcMain, dialog, clipboard, shell, protocol } = require('electron');
 const { copyVideoAndPromptToClipboard, sanitizeFilename } = require('./src/clipboard');
 const { probeVideo, splitVideoIntoChunks, mergeVideos } = require('./src/media');
 const { runDubbingPipeline, synthesizeSingleCue, shutdownTtsWorker } = require('./src/dubbing');
@@ -9,7 +9,6 @@ const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
 const { autoTranslateCues, autoTranscribeVideo, checkAiPool, checkOllamaStatus, ensureOllamaRunning, setupOllamaOneClick } = require('./src/auto_ai');
 const { parseVipInput, downloadVipItems, cancelVipTask, loginRednote, stopRednoteWorker } = require('./src/vip/vip_service');
-const { getMediaInfo, extractAudioToWav, computeWaveformPeaks, generateFilmstripThumbnails, exportTimelineProject } = require('./src/timeline/timeline_service');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -705,86 +704,101 @@ function registerIpc() {
     return true;
   });
 
-  // ==================== TIMELINE STUDIO (CAPCUT LIP-SYNC) ====================
+  // ==================== TIMELINE STUDIO (OMNICLIP / OPENCUT MIT) ====================
   let studioWindow = null;
+  let studioBarView = null;
+  let studioWebView = null;
+  const STUDIO_URLS = {
+    omniclip: 'https://omniclip.app/',
+    opencut: 'https://opencut.app/',
+  };
+
+  function layoutStudioViews() {
+    if (!studioWindow || studioWindow.isDestroyed()) return;
+    const [w, h] = studioWindow.getContentSize();
+    const barH = 42;
+    if (studioBarView) studioBarView.setBounds({ x: 0, y: 0, width: w, height: barH });
+    if (studioWebView) studioWebView.setBounds({ x: 0, y: barH, width: w, height: Math.max(100, h - barH) });
+  }
+
   ipcMain.handle('timeline:openStudio', async (_evt, payload = {}) => {
     if (studioWindow && !studioWindow.isDestroyed()) {
       studioWindow.focus();
-      studioWindow.webContents.send('timeline:init', payload);
+      try { studioBarView?.webContents.send('timeline:init', payload); } catch {}
       return true;
     }
-    studioWindow = new BrowserWindow({
-      width: 1420,
-      height: 860,
-      minWidth: 1100,
-      minHeight: 700,
+
+    studioWindow = new BaseWindow({
+      width: 1440,
+      height: 880,
+      minWidth: 1080,
+      minHeight: 680,
       backgroundColor: '#111216',
-      title: 'Joko Pro · Timeline Studio',
+      title: 'Joko Pro · Studio (OmniClip / OpenCut)',
+    });
+    studioWindow.setMenuBarVisibility(false);
+
+    studioBarView = new WebContentsView({
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
         nodeIntegration: false,
       },
     });
-    studioWindow.setMenuBarVisibility(false);
-    studioWindow.loadFile(path.join(__dirname, 'src', 'timeline', 'studio.html'));
-    studioWindow.webContents.once('did-finish-load', () => {
-      try { studioWindow.webContents.send('timeline:init', payload); } catch {}
+    studioWebView = new WebContentsView({
+      webPreferences: {
+        partition: 'persist:joko_studio',
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
     });
-    studioWindow.on('closed', () => { studioWindow = null; });
+
+    studioWindow.contentView.addChildView(studioBarView);
+    studioWindow.contentView.addChildView(studioWebView);
+    layoutStudioViews();
+
+    studioWindow.on('resize', layoutStudioViews);
+    studioWindow.on('closed', () => {
+      studioWindow = null;
+      studioBarView = null;
+      studioWebView = null;
+    });
+
+    studioBarView.webContents.loadFile(path.join(__dirname, 'src', 'timeline', 'studio_bar.html'));
+    studioBarView.webContents.once('did-finish-load', () => {
+      try { studioBarView.webContents.send('timeline:init', payload); } catch {}
+    });
+    studioWebView.webContents.loadURL(STUDIO_URLS.omniclip);
     return true;
   });
 
-  ipcMain.handle('timeline:probe', async (_evt, filePath) => {
-    return await getMediaInfo(filePath);
+  ipcMain.handle('studio:switchEngine', async (_evt, engine = 'omniclip') => {
+    if (!studioWebView || studioWebView.webContents.isDestroyed()) return false;
+    const url = STUDIO_URLS[engine] || STUDIO_URLS.omniclip;
+    await studioWebView.webContents.loadURL(url);
+    return true;
   });
 
-  ipcMain.handle('timeline:extractAudio', async (_evt, videoPath) => {
-    return await extractAudioToWav(videoPath, path.join(TEMP_DIR, 'timeline_cache'));
-  });
-
-  ipcMain.handle('timeline:waveform', async (_evt, filePath, buckets = 320) => {
-    return await computeWaveformPeaks(filePath, buckets);
-  });
-
-  ipcMain.handle('timeline:thumbnails', async (_evt, videoPath, count = 10) => {
-    return await generateFilmstripThumbnails(videoPath, path.join(TEMP_DIR, 'timeline_cache'), count);
-  });
-
-  ipcMain.handle('timeline:selectMedia', async (_evt, kind = 'media') => {
-    const filters = kind === 'audio'
-      ? [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac'] }]
-      : kind === 'srt'
-        ? [{ name: 'Subtitle SRT', extensions: ['srt'] }]
-        : [{ name: 'Video / Image', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'png', 'jpg', 'jpeg', 'webp'] }];
-    const res = await dialog.showOpenDialog(studioWindow || mainWindow, {
-      properties: kind === 'srt' ? ['openFile'] : ['openFile', 'multiSelections'],
-      filters,
-    });
-    return res.canceled ? [] : res.filePaths;
-  });
-
-  ipcMain.handle('timeline:readSrt', async (_evt, srtPath) => {
-    try {
-      const raw = fs.readFileSync(srtPath, 'utf8');
-      return parseSrt(raw);
-    } catch {
-      return [];
+  ipcMain.handle('studio:reload', async () => {
+    if (studioWebView && !studioWebView.webContents.isDestroyed()) {
+      studioWebView.webContents.reload();
     }
+    return true;
   });
 
-  ipcMain.handle('timeline:saveDialog', async (_evt, defaultName = 'JokoStudio_Edited.mp4') => {
-    const res = await dialog.showSaveDialog(studioWindow || mainWindow, {
-      defaultPath: path.join(OUTPUT_DIR, defaultName),
-      filters: [{ name: 'MP4 Video', extensions: ['mp4'] }],
-    });
-    return res.canceled ? '' : res.filePath;
+  ipcMain.handle('studio:openFolder', async (_evt, filePath) => {
+    if (filePath && fs.existsSync(filePath)) {
+      shell.showItemInFolder(filePath);
+    } else {
+      fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+      await shell.openPath(OUTPUT_DIR);
+    }
+    return true;
   });
 
-  ipcMain.handle('timeline:export', async (event, project, outputPath) => {
-    return await exportTimelineProject(project, outputPath, (prog) => {
-      try { event.sender.send('timeline:exportProgress', prog); } catch {}
-    });
+  ipcMain.handle('studio:copyText', async (_evt, text) => {
+    clipboard.writeText(String(text || ''));
+    return true;
   });
 }
 
