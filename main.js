@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Readable } = require('stream');
-const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, protocol } = require('electron');
+const { app, BrowserWindow, BaseWindow, WebContentsView, ipcMain, dialog, clipboard, shell, protocol } = require('electron');
 const { copyVideoAndPromptToClipboard, sanitizeFilename } = require('./src/clipboard');
 const { probeVideo, splitVideoIntoChunks, mergeVideos } = require('./src/media');
 const { runDubbingPipeline, synthesizeSingleCue, shutdownTtsWorker } = require('./src/dubbing');
@@ -9,6 +9,7 @@ const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
 const { autoTranslateCues, autoTranscribeVideo, checkAiPool, checkOllamaStatus, ensureOllamaRunning, setupOllamaOneClick } = require('./src/auto_ai');
 const { parseVipInput, downloadVipItems, cancelVipTask, loginRednote, stopRednoteWorker } = require('./src/vip/vip_service');
+const { startHuangguoServer, stopHuangguoServer, downloadActiveStreamToMp4 } = require('./src/huangguo/huangguo_service');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -696,6 +697,102 @@ function registerIpc() {
     await shell.openPath(target);
     return true;
   });
+
+  // ==================== HUANGGUO AI DRAMA (6x6 PLAYER) ====================
+  let huangguoWindow = null;
+  let huangguoBarView = null;
+  let huangguoWebView = null;
+
+  function layoutHuangguoViews() {
+    if (!huangguoWindow || huangguoWindow.isDestroyed()) return;
+    const [w, h] = huangguoWindow.getContentSize();
+    const barH = 44;
+    if (huangguoBarView) huangguoBarView.setBounds({ x: 0, y: 0, width: w, height: barH });
+    if (huangguoWebView) huangguoWebView.setBounds({ x: 0, y: barH, width: w, height: Math.max(100, h - barH) });
+  }
+
+  ipcMain.handle('huangguo:open', async () => {
+    const serverUrl = await startHuangguoServer(path.join(__dirname, 'src', 'huangguo'), (info) => {
+      try { huangguoBarView?.webContents.send('huangguo:stream', info); } catch {}
+    });
+
+    if (huangguoWindow && !huangguoWindow.isDestroyed()) {
+      huangguoWindow.focus();
+      return true;
+    }
+
+    huangguoWindow = new BaseWindow({
+      width: 1420,
+      height: 880,
+      minWidth: 1080,
+      minHeight: 680,
+      backgroundColor: '#0e0f14',
+      title: 'Joko Pro · HuangGuo AI Drama',
+    });
+    huangguoWindow.setMenuBarVisibility(false);
+
+    huangguoBarView = new WebContentsView({
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    huangguoWebView = new WebContentsView({
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+
+    huangguoWindow.contentView.addChildView(huangguoBarView);
+    huangguoWindow.contentView.addChildView(huangguoWebView);
+    layoutHuangguoViews();
+
+    huangguoWindow.on('resize', layoutHuangguoViews);
+    huangguoWindow.on('closed', () => {
+      huangguoWindow = null;
+      huangguoBarView = null;
+      huangguoWebView = null;
+    });
+
+    huangguoBarView.webContents.loadFile(path.join(__dirname, 'src', 'huangguo', 'huangguo_bar.html'));
+    huangguoWebView.webContents.loadURL(serverUrl);
+    return true;
+  });
+
+  ipcMain.handle('huangguo:downloadCurrent', async () => {
+    try {
+      const dlDir = path.join(OUTPUT_DIR, 'HuangGuo_Downloads');
+      const filePath = await downloadActiveStreamToMp4(dlDir);
+      return { ok: true, filePath };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Download failed' };
+    }
+  });
+
+  ipcMain.handle('huangguo:openFolder', async () => {
+    const dlDir = path.join(OUTPUT_DIR, 'HuangGuo_Downloads');
+    fs.mkdirSync(dlDir, { recursive: true });
+    await shell.openPath(dlDir);
+    return true;
+  });
+
+  ipcMain.handle('huangguo:reload', async () => {
+    if (huangguoWebView && !huangguoWebView.webContents.isDestroyed()) {
+      huangguoWebView.webContents.reload();
+    }
+    return true;
+  });
+
+  ipcMain.handle('huangguo:sendToQueue', async (_evt, filePath) => {
+    if (mainWindow && !mainWindow.isDestroyed() && filePath) {
+      mainWindow.webContents.send('huangguo:addVideo', filePath);
+      mainWindow.focus();
+      return true;
+    }
+    return false;
+  });
 }
 
 app.whenReady().then(() => {
@@ -713,10 +810,12 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   shutdownTtsWorker();
   stopRednoteWorker();
+  stopHuangguoServer();
 });
 
 app.on('window-all-closed', () => {
   shutdownTtsWorker();
   stopRednoteWorker();
+  stopHuangguoServer();
   if (process.platform !== 'darwin') app.quit();
 });

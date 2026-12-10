@@ -93,4 +93,20 @@ contextBridge.exposeInMainWorld('joko', {
     if (!filePath) return '';
     return `media://local/stream?path=${encodeURIComponent(filePath)}&t=${Date.now()}`;
   },
+
+  openHuangguoDrama: () => ipcRenderer.invoke('huangguo:open'),
+  huangguoDownloadCurrent: () => ipcRenderer.invoke('huangguo:downloadCurrent'),
+  huangguoOpenFolder: () => ipcRenderer.invoke('huangguo:openFolder'),
+  huangguoReload: () => ipcRenderer.invoke('huangguo:reload'),
+  huangguoSendToQueue: (filePath) => ipcRenderer.invoke('huangguo:sendToQueue', filePath),
+  onHuangguoStream: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('huangguo:stream', handler);
+    return () => ipcRenderer.removeListener('huangguo:stream', handler);
+  },
+  onHuangguoAddVideo: (cb) => {
+    const handler = (_e, filePath) => cb(filePath);
+    ipcRenderer.on('huangguo:addVideo', handler);
+    return () => ipcRenderer.removeListener('huangguo:addVideo', handler);
+  },
 });

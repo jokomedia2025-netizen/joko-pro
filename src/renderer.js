@@ -2955,6 +2955,20 @@
 
   // ================= VIP VIDEO STUDIO (HONGGUO / DOUYIN / TIKTOK) =================
   const btnVipModal = document.getElementById('btnVipModal');
+  const btnHuangguoDrama = document.getElementById('btnHuangguoDrama');
+  if (btnHuangguoDrama && window.joko?.openHuangguoDrama) {
+    btnHuangguoDrama.addEventListener('click', () => {
+      window.joko.openHuangguoDrama();
+    });
+  }
+  if (window.joko?.onHuangguoAddVideo) {
+    window.joko.onHuangguoAddVideo(async (filePath) => {
+      if (filePath) {
+        await addVideoPaths([filePath]);
+        showToast('បានបញ្ចូលវីដេអូពី HuangGuo Drama ទៅក្នុង Joko Pro រួចរាល់!', 'success', 3200);
+      }
+    });
+  }
   const vipModal = document.getElementById('vipModal');
   const btnCloseVipModal = document.getElementById('btnCloseVipModal');
   const vipPlatBtns = Array.from(document.querySelectorAll('.vip-plat-btn'));

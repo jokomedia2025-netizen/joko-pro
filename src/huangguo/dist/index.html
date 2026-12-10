@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>黄果 AI · All-in-One Fetch & Play (6×6 Cinema Matrix)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script type="module" crossorigin src="/assets/index-DH8Uh9Dx.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-Cf3L1J3P.css">
+</head>
+<body class="dooplay-theme">
+  <!-- Sticky Top Command Header -->
+  <header class="dp-header">
+    <div class="dp-container header-flex">
+      <div class="dp-brand-group">
+        <div class="dp-logo">
+          <span class="logo-badge">黄果</span>AI
+          <span class="logo-sub">FETCH &amp; PLAY 6×6</span>
+        </div>
+        <div class="live-status-pill" id="proxyStatusPill" title="AES-128-CBC Poster Decryption & Live HLS Stream Resolver">
+          <span class="dot live"></span>
+          <span id="headerCatalogCount">正在载入片库...</span>
+        </div>
+      </div>
+
+      <!-- Segmented Category Filter Pills -->
+      <nav class="hg-topbar-nav" aria-label="主导航" id="topbarNav">
+        <a class="hg-topbar-nav__item is-active" href="#" data-cat="all">
+          <span>全部</span>
+          <span class="nav-count" data-count-cat="all">0</span>
+        </a>
+        <a class="hg-topbar-nav__item" href="#" data-cat="home">
+          <span>首页精选</span>
+          <span class="nav-count" data-count-cat="home">0</span>
+        </a>
+        <a class="hg-topbar-nav__item" href="#" data-cat="ai-duanju">
+          <span>AI短剧</span>
+          <span class="nav-count" data-count-cat="ai-duanju">0</span>
+        </a>
+        <a class="hg-topbar-nav__item" href="#" data-cat="ai-manju">
+          <span>AI漫剧</span>
+          <span class="nav-count" data-count-cat="ai-manju">0</span>
+        </a>
+        <a class="hg-topbar-nav__item" href="#" data-cat="ai-huanlian">
+          <span>AI换脸</span>
+          <span class="nav-count" data-count-cat="ai-huanlian">0</span>
+        </a>
+        <a class="hg-topbar-nav__item" href="#" data-cat="ai-mogai">
+          <span>AI魔改</span>
+          <span class="nav-count" data-count-cat="ai-mogai">0</span>
+        </a>
+      </nav>
+
+      <!-- Search & One-Click Fetch Actions -->
+      <div class="dp-header-actions">
+        <div class="dp-search-bar">
+          <i data-lucide="search"></i>
+          <input type="text" id="searchInput" placeholder="搜索剧名、标签、Video ID (按 / 聚焦)..." />
+          <button id="btnClearSearch" class="search-clear-btn hidden" title="清空搜索">×</button>
+        </div>
+        <button id="btnReloadCsv" class="dp-btn btn-fetch-sync" title="重新拉取最新片库">
+          <i data-lucide="refresh-cw"></i>
+          <span>Live Fetch</span>
+        </button>
+        <button id="btnExportCsv" class="dp-btn btn-csv" title="导出当前筛选列表为 CSV">
+          <i data-lucide="download"></i>
+          <span>CSV</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="dp-container main-content-wrapper">
+    <!-- Compact KPI Metrics Strip (First-Glance Dashboard UX) -->
+    <section class="kpi-strip" aria-label="系统状态指标">
+      <div class="kpi-card">
+        <div class="kpi-card__top">
+          <span class="kpi-label">总片库容量 (CATALOG)</span>
+          <span class="kpi-icon"><i data-lucide="database"></i></span>
+        </div>
+        <div class="kpi-value" id="kpiTotalCount">—</div>
+        <div class="kpi-meta">5 大分类 · AES-128 实时解密</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-card__top">
+          <span class="kpi-label">当前矩阵 (6×6 GRID VIEW)</span>
+          <span class="kpi-icon"><i data-lucide="layout-grid"></i></span>
+        </div>
+        <div class="kpi-value" id="kpiGridStat">36 <span class="kpi-unit">/ 页</span></div>
+        <div class="kpi-meta" id="kpiPageMeta">6 列 × 6 行 · 第 1 / 40 页</div>
+      </div>
+
+      <div class="kpi-card kpi-card--active">
+        <div class="kpi-card__top">
+          <span class="kpi-label">正在播放 (NOW PLAYING)</span>
+          <span class="kpi-icon"><i data-lucide="play-circle"></i></span>
+        </div>
+        <div class="kpi-value kpi-value--title" id="kpiActiveTitle">点击下方卡片立即播放</div>
+        <div class="kpi-meta" id="kpiActiveEpMeta">VID — · EP 01</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-card__top">
+          <span class="kpi-label">流媒体引擎 (HLS STREAM)</span>
+          <span class="kpi-icon"><i data-lucide="radio"></i></span>
+        </div>
+        <div class="kpi-value kpi-value--status" id="kpiStreamStatus">READY</div>
+        <div class="kpi-meta" id="kpiStreamSource">点击卡片自动拉取 .m3u8</div>
+      </div>
+    </section>
+
+    <!-- ALL-IN-ONE CINEMA STAGE: Player (Left) + Episode List & Inspector Drawer (Right) -->
+    <section class="cinema-stage" id="playerContainer">
+      <!-- Left: Video Player & Transport Bar -->
+      <div class="cinema-player-col">
+        <div class="player-wrapper">
+          <video id="hlsVideo" controls crossorigin playsinline poster="/assets/poster-DLM_gAbb.png"></video>
+
+          <!-- Floating Top-Left Now Playing Badge inside Video -->
+          <div class="video-floating-badge" id="videoFloatingBadge">
+            <span class="pulse-dot"></span>
+            <span id="floatingEpLabel">FETCH &amp; PLAY READY</span>
+          </div>
+
+          <!-- Loading / Fetching Stream Overlay -->
+          <div id="playerOverlay" class="player-overlay hidden">
+            <div class="spinner"></div>
+            <p id="playerOverlayText">正在拉取剧集与 .M3U8 视频流...</p>
+          </div>
+        </div>
+
+        <!-- Player Control & Quick Transport Bar -->
+        <div class="dp-server-bar">
+          <div class="server-info-left">
+            <span class="vid-chip" id="activeVideoIdChip">ID #—</span>
+            <span class="cat-chip" id="activeVideoCatChip">精选</span>
+            <h2 class="active-stream-title" id="activeVideoTitle">正在播放: 请点击下方 6×6 海报卡片</h2>
+          </div>
+
+          <div class="player-transport-actions">
+            <button id="btnPrevEp" class="transport-btn" title="上一集 (Previous Episode)">
+              <i data-lucide="skip-back"></i>
+              <span>上一集</span>
+            </button>
+            <button id="btnNextEp" class="transport-btn" title="下一集 (Next Episode)">
+              <span>下一集</span>
+              <i data-lucide="skip-forward"></i>
+            </button>
+            <button id="btnAutoNext" class="transport-btn is-on" title="播放完毕自动连播下一集">
+              <i data-lucide="repeat"></i>
+              <span>自动连播: 开</span>
+            </button>
+            <button id="btnCopyM3u8" class="transport-btn" title="复制当前 .M3U8 直播流地址">
+              <i data-lucide="copy"></i>
+              <span>复制 M3U8</span>
+            </button>
+            <button id="btnTheaterMode" class="transport-btn" title="切换宽屏剧场模式">
+              <i data-lucide="maximize-2"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Integrated Episode List & Drama Details Dock -->
+      <aside class="cinema-sidebar-col" id="episodesBar">
+        <!-- Drama Metadata Header inside Sidebar -->
+        <div class="drama-sidebar-meta">
+          <img id="sidebarPosterImg" class="sidebar-thumb" src="/assets/poster-DLM_gAbb.png" alt="Poster" />
+          <div class="sidebar-meta-text">
+            <div class="sidebar-meta-top">
+              <span class="sidebar-vid-badge" id="sidebarVidBadge">VID #—</span>
+              <span class="ep-count" id="epCountBadge">全 1 集</span>
+            </div>
+            <h3 id="sidebarDramaTitle" class="sidebar-drama-title">选择任意卡片开始播放</h3>
+            <div id="sidebarTags" class="sidebar-tags"></div>
+          </div>
+        </div>
+
+        <p id="sidebarDramaDesc" class="sidebar-drama-desc">
+          点击下方 6×6 网格中的任意剧集卡片，系统将自动请求剧集列表并解析对应集数的 HLS (.m3u8) 视频流。
+        </p>
+
+        <!-- Episode Selector Header & Range Tabs -->
+        <div class="episodes-header">
+          <span class="ep-title">
+            <i data-lucide="list-video"></i>
+            <span>选集播放 (EPISODES)</span>
+          </span>
+          <div class="ep-range-tabs" id="epRangeTabs"></div>
+        </div>
+
+        <!-- Tactile Episode Matrix Grid -->
+        <div class="episodes-grid" id="episodesGrid">
+          <!-- Dynamically populated EP buttons -->
+        </div>
+
+        <!-- Direct Stream / Custom Fetch & Play Bar -->
+        <div class="direct-stream-box">
+          <div class="direct-stream-label">
+            <span><i data-lucide="link-2"></i> 实时流地址 / 自定义直连播放</span>
+            <span class="stream-source-tag" id="streamSourceTag">API READY</span>
+          </div>
+          <div class="direct-stream-input-row">
+            <input type="text" id="customStreamInput" placeholder="输入 .m3u8 地址或 Video ID 直接播放..." />
+            <button id="btnPlayCustom" class="dp-btn-mini" title="立即拉取并播放">
+              <i data-lucide="play"></i> 播放
+            </button>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- 6x6 GRID TOOLBAR & TOP PAGINATION -->
+    <section class="grid-control-bar">
+      <div class="cat-title-left">
+        <h1 id="categoryTitle"><i data-lucide="grid"></i> 全部作品</h1>
+        <span class="cat-count-badge" id="categoryCount">1,426 部作品</span>
+        <span class="badge-6x6"><i data-lucide="layout-grid"></i> 6 Columns × 6 Rows (36 / 页)</span>
+      </div>
+
+      <div class="grid-toolbar-right">
+        <!-- Grid Mode Selector: 6x6 (36) default, or 6x12 (72), or All -->
+        <div class="page-size-group" role="group" aria-label="每页显示数量">
+          <button class="size-pill is-active" data-size="36">6×6 (36)</button>
+          <button class="size-pill" data-size="72">6×12 (72)</button>
+          <button class="size-pill" data-size="9999">全部</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 COLUMNS × 6 ROWS POSTER MATRIX (36 CARDS) -->
+    <section class="poster-grid-6x6" id="posterGrid" aria-label="6x6 剧集海报矩阵">
+      <!-- Dynamically Rendered 36 Card Posters per Page -->
+    </section>
+
+    <!-- BOTTOM PAGINATION BAR FOR 6×6 MATRIX -->
+    <nav class="pagination-bar" id="paginationBar" aria-label="分页导航">
+      <div class="pagination-info" id="paginationInfo">
+        显示第 1–36 部，共 1,426 部 (6×6 矩阵)
+      </div>
+      <div class="pagination-controls" id="paginationControls">
+        <!-- Dynamically rendered page buttons -->
+      </div>
+    </nav>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toastNotice" class="toast-notice hidden"></div>
+
+</body>
+</html>
