@@ -517,6 +517,13 @@ async function startHuangguoServer(baseDir, onStreamChange) {
         return res.end(rewritten);
       }
 
+      if (pathname === '/__joko_host.html') {
+        const hostHtmlPath = path.join(baseDir, 'huangguo_host.html');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        fs.createReadStream(hostHtmlPath).pipe(res);
+        return;
+      }
+
       // Serve static bundle from dist/
       const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
       let filePath = path.resolve(distDir, rel);

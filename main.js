@@ -735,9 +735,8 @@ function registerIpc() {
       huangguoWindow = null;
     });
 
-    huangguoWindow.loadFile(path.join(__dirname, 'src', 'huangguo', 'huangguo_host.html'));
+    huangguoWindow.loadURL(`${serverUrl}__joko_host.html`);
     huangguoWindow.webContents.once('did-finish-load', () => {
-      try { huangguoWindow.webContents.send('huangguo:init', { serverUrl }); } catch {}
       // Auto-sync latest dramas in background on open
       syncLatestCatalog(path.join(__dirname, 'src', 'huangguo'), 2).then((res) => {
         try {

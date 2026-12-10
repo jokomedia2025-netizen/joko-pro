@@ -59,7 +59,7 @@
       <button class="btn" id="btnHgReload" title="ផ្ទុកឡើងវិញ">🔄</button>
     </div>
   </div>
-  <iframe id="hgFrame" class="frame" allow="autoplay; fullscreen"></iframe>
+  <iframe id="hgFrame" class="frame" src="/" allow="autoplay; fullscreen"></iframe>
   <script>
     const joko = window.joko;
     const statusEl = document.getElementById('hgStreamStatus');
@@ -68,17 +68,8 @@
     const btnDl = document.getElementById('btnHgDownload');
     const btnSend = document.getElementById('btnHgSendToJoko');
     const hgFrame = document.getElementById('hgFrame');
-    let serverUrl = '';
+    let serverUrl = window.location.origin + '/';
     let lastDownloadedMp4 = '';
-
-    if (joko?.onHuangguoInit) {
-      joko.onHuangguoInit((data) => {
-        if (data?.serverUrl) {
-          serverUrl = data.serverUrl;
-          hgFrame.src = serverUrl;
-        }
-      });
-    }
 
     if (joko?.onHuangguoSyncDone) {
       joko.onHuangguoSyncDone((res) => {
@@ -158,3 +149,4 @@
   </script>
 </body>
 </html>
+
