@@ -2,7 +2,7 @@
 <html lang="km">
 <head>
   <meta charset="UTF-8" />
-  <title>Joko Pro · Studio</title>
+  <title>Joko Pro · OmniClip Local Studio</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
     html, body {
@@ -18,15 +18,10 @@
     }
     .left, .right { display: flex; align-items: center; gap: 8px; }
     .brand { font-weight: 700; color: #fff; font-size: 13px; margin-right: 4px; }
-    .eng-btn {
-      background: #1c1e26; color: #9aa1b2; border: 1px solid #2e313d;
-      border-radius: 99px; padding: 4px 12px; cursor: pointer; font-size: 11.5px; font-weight: 600;
-      transition: all 0.15s;
-    }
-    .eng-btn:hover { color: #fff; border-color: #4b5563; }
-    .eng-btn.active {
-      background: linear-gradient(135deg, rgba(0,210,211,0.22), rgba(124,92,255,0.22));
-      color: #67e8f9; border-color: rgba(0,210,211,0.55);
+    .local-badge {
+      background: rgba(16, 185, 129, 0.16); color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      border-radius: 99px; padding: 3px 10px; font-size: 11px; font-weight: 600;
     }
     .act-btn {
       background: #1f222c; color: #e2e8f0; border: 1px solid #333747;
@@ -34,7 +29,7 @@
     }
     .act-btn:hover { border-color: #00d2d3; color: #fff; }
     .hint {
-      font-size: 11px; color: #8c92a4; max-width: 280px;
+      font-size: 11px; color: #8c92a4; max-width: 340px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
   </style>
@@ -43,9 +38,8 @@
   <div class="bar">
     <div class="left">
       <span class="brand">🎞️ Joko Pro Studio</span>
-      <button class="eng-btn active" id="btnEngOmniclip" data-engine="omniclip">✨ OmniClip (MIT)</button>
-      <button class="eng-btn" id="btnEngOpencut" data-engine="opencut">✂️ OpenCut (CapCut UI · MIT)</button>
-      <span class="hint" id="activeFileHint">អូសវីដេអូ ឬសំឡេងចូលផ្ទាំងខាងក្រោមដើម្បីកាត់ត</span>
+      <span class="local-badge" id="localBadge">🏠 OmniClip Local · 100% MIT</span>
+      <span class="hint" id="activeFileHint">កំពុងរៀបចំ Local Cache (អូសវីដេអូចូលបានភ្លាម)</span>
     </div>
     <div class="right">
       <button class="act-btn" id="btnOpenOutputDir" title="បើកថតវីដេអូដើម្បីអូសចូល">📂 បើកថតវីដេអូ (អូសចូល)</button>
@@ -57,20 +51,6 @@
     const joko = window.joko;
     let activeVideoPath = '';
 
-    const setEngineUI = (eng) => {
-      document.querySelectorAll('.eng-btn').forEach((b) => {
-        b.classList.toggle('active', b.dataset.engine === eng);
-      });
-    };
-
-    document.getElementById('btnEngOmniclip').addEventListener('click', () => {
-      setEngineUI('omniclip');
-      joko.studioSwitchEngine('omniclip');
-    });
-    document.getElementById('btnEngOpencut').addEventListener('click', () => {
-      setEngineUI('opencut');
-      joko.studioSwitchEngine('opencut');
-    });
     document.getElementById('btnOpenOutputDir').addEventListener('click', () => {
       joko.studioOpenFolder(activeVideoPath);
     });
@@ -92,6 +72,9 @@
       joko.onTimelineInit((payload) => {
         if (!payload) return;
         activeVideoPath = payload.outputVideoPath || payload.videoPath || '';
+        if (payload.localUrl) {
+          document.getElementById('localBadge').textContent = `🏠 OmniClip Local (${payload.localUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')})`;
+        }
         const hint = document.getElementById('activeFileHint');
         if (activeVideoPath) {
           const name = activeVideoPath.split(/[\\/]/).pop();

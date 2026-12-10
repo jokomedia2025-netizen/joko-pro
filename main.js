@@ -9,6 +9,7 @@ const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
 const { autoTranslateCues, autoTranscribeVideo, checkAiPool, checkOllamaStatus, ensureOllamaRunning, setupOllamaOneClick } = require('./src/auto_ai');
 const { parseVipInput, downloadVipItems, cancelVipTask, loginRednote, stopRednoteWorker } = require('./src/vip/vip_service');
+const { startLocalOmniclipServer, stopLocalOmniclipServer } = require('./src/timeline/omniclip_local');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -704,14 +705,11 @@ function registerIpc() {
     return true;
   });
 
-  // ==================== TIMELINE STUDIO (OMNICLIP / OPENCUT MIT) ====================
+  // ==================== TIMELINE STUDIO (OMNICLIP LOCAL 127.0.0.1) ====================
   let studioWindow = null;
   let studioBarView = null;
   let studioWebView = null;
-  const STUDIO_URLS = {
-    omniclip: 'https://omniclip.app/',
-    opencut: 'https://opencut.app/',
-  };
+  let studioLocalUrl = '';
 
   function layoutStudioViews() {
     if (!studioWindow || studioWindow.isDestroyed()) return;
@@ -722,9 +720,12 @@ function registerIpc() {
   }
 
   ipcMain.handle('timeline:openStudio', async (_evt, payload = {}) => {
+    const omniclipDir = path.join(ROOT_DIR, 'models', 'omniclip_local');
+    studioLocalUrl = await startLocalOmniclipServer(omniclipDir);
+
     if (studioWindow && !studioWindow.isDestroyed()) {
       studioWindow.focus();
-      try { studioBarView?.webContents.send('timeline:init', payload); } catch {}
+      try { studioBarView?.webContents.send('timeline:init', { ...payload, localUrl: studioLocalUrl }); } catch {}
       return true;
     }
 
@@ -734,7 +735,7 @@ function registerIpc() {
       minWidth: 1080,
       minHeight: 680,
       backgroundColor: '#111216',
-      title: 'Joko Pro · Studio (OmniClip / OpenCut)',
+      title: 'Joko Pro · OmniClip Local Studio',
     });
     studioWindow.setMenuBarVisibility(false);
 
@@ -747,7 +748,7 @@ function registerIpc() {
     });
     studioWebView = new WebContentsView({
       webPreferences: {
-        partition: 'persist:joko_studio',
+        partition: 'persist:joko_studio_local',
         contextIsolation: true,
         nodeIntegration: false,
       },
@@ -766,16 +767,16 @@ function registerIpc() {
 
     studioBarView.webContents.loadFile(path.join(__dirname, 'src', 'timeline', 'studio_bar.html'));
     studioBarView.webContents.once('did-finish-load', () => {
-      try { studioBarView.webContents.send('timeline:init', payload); } catch {}
+      try { studioBarView.webContents.send('timeline:init', { ...payload, localUrl: studioLocalUrl }); } catch {}
     });
-    studioWebView.webContents.loadURL(STUDIO_URLS.omniclip);
+    studioWebView.webContents.loadURL(studioLocalUrl);
     return true;
   });
 
-  ipcMain.handle('studio:switchEngine', async (_evt, engine = 'omniclip') => {
-    if (!studioWebView || studioWebView.webContents.isDestroyed()) return false;
-    const url = STUDIO_URLS[engine] || STUDIO_URLS.omniclip;
-    await studioWebView.webContents.loadURL(url);
+  ipcMain.handle('studio:switchEngine', async () => {
+    if (studioWebView && !studioWebView.webContents.isDestroyed() && studioLocalUrl) {
+      await studioWebView.webContents.loadURL(studioLocalUrl);
+    }
     return true;
   });
 
@@ -817,10 +818,12 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   shutdownTtsWorker();
   stopRednoteWorker();
+  stopLocalOmniclipServer();
 });
 
 app.on('window-all-closed', () => {
   shutdownTtsWorker();
   stopRednoteWorker();
+  stopLocalOmniclipServer();
   if (process.platform !== 'darwin') app.quit();
 });
