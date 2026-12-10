@@ -4,17 +4,20 @@
   <meta charset="UTF-8" />
   <title>Joko Pro · HuangGuo AI Drama</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-      width: 100%; height: 44px; overflow: hidden;
-      background: linear-gradient(90deg, #13141b, #1a1826); color: #f1f5f9;
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0e0f14; color: #f1f5f9;
       font-family: 'Kantumruy Pro', 'Noto Sans Khmer', -apple-system, sans-serif;
       font-size: 12px;
-      border-bottom: 1px solid rgba(249, 115, 22, 0.35);
+      display: flex; flex-direction: column;
     }
     .bar {
-      height: 44px; display: flex; align-items: center; justify-content: space-between;
-      padding: 0 14px; gap: 10px;
+      height: 44px; flex-shrink: 0;
+      background: linear-gradient(90deg, #13141b, #1a1826);
+      border-bottom: 1px solid rgba(249, 115, 22, 0.35);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 14px; gap: 10px; user-select: none;
     }
     .left, .right { display: flex; align-items: center; gap: 8px; }
     .brand { font-weight: 700; font-size: 13px; color: #fff; display: flex; align-items: center; gap: 6px; }
@@ -34,31 +37,29 @@
     }
     .btn:hover { border-color: #fb923c; color: #fff; }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-dl {
-      background: linear-gradient(135deg, #f97316, #ea580c); color: #fff; border: none;
-    }
+    .btn-dl { background: linear-gradient(135deg, #f97316, #ea580c); color: #fff; border: none; }
     .btn-dl:hover { filter: brightness(1.1); }
-    .btn-send {
-      background: linear-gradient(135deg, #7c5cff, #38bdf8); color: #fff; border: none;
-    }
+    .btn-send { background: linear-gradient(135deg, #7c5cff, #38bdf8); color: #fff; border: none; }
     .btn-send:hover { filter: brightness(1.1); }
+    .frame { flex: 1; width: 100%; border: none; background: #0e0f14; }
   </style>
 </head>
 <body>
   <div class="bar">
     <div class="left">
       <span class="brand">🍊 HuangGuo AI Drama</span>
-      <span class="badge" id="hgTotalBadge">1,833+ រឿង · 6×6</span>
+      <span class="badge" id="hgTotalBadge">1,880+ រឿង · 6×6</span>
       <span class="status" id="hgStreamStatus">ចុចលើរឿងណាមួយខាងក្រោមដើម្បីមើល ឬទាញយក MP4</span>
     </div>
     <div class="right">
       <button class="btn" id="btnHgSync" title="ទាញរឿងថ្មីៗពី huangguoai.com">🔄 អាប់ដេតរឿងថ្មី</button>
       <button class="btn btn-dl" id="btnHgDownload">⬇️ ទាញយកភាគកំពុងមើល (MP4)</button>
-      <button class="btn btn-send hidden" id="btnHgSendToJoko" style="display:none;">📤 បញ្ជូនទៅ Joko Pro</button>
+      <button class="btn btn-send" id="btnHgSendToJoko" style="display:none;">📤 បញ្ជូនទៅ Joko Pro</button>
       <button class="btn" id="btnHgOpenFolder">📂 បើកថត</button>
       <button class="btn" id="btnHgReload" title="ផ្ទុកឡើងវិញ">🔄</button>
     </div>
   </div>
+  <iframe id="hgFrame" class="frame" allow="autoplay; fullscreen"></iframe>
   <script>
     const joko = window.joko;
     const statusEl = document.getElementById('hgStreamStatus');
@@ -66,16 +67,36 @@
     const btnSync = document.getElementById('btnHgSync');
     const btnDl = document.getElementById('btnHgDownload');
     const btnSend = document.getElementById('btnHgSendToJoko');
+    const hgFrame = document.getElementById('hgFrame');
+    let serverUrl = '';
     let lastDownloadedMp4 = '';
 
-    if (joko.onHuangguoSyncDone) {
+    if (joko?.onHuangguoInit) {
+      joko.onHuangguoInit((data) => {
+        if (data?.serverUrl) {
+          serverUrl = data.serverUrl;
+          hgFrame.src = serverUrl;
+        }
+      });
+    }
+
+    if (joko?.onHuangguoSyncDone) {
       joko.onHuangguoSyncDone((res) => {
         if (!res || !res.ok) return;
         badgeEl.textContent = `${res.total} រឿង · 6×6`;
         if (res.addedCount > 0) {
           statusEl.textContent = `✨ រកឃើញរឿងថ្មី +${res.addedCount} រឿង (សរុប ${res.total})!`;
           statusEl.style.color = '#fde047';
+          if (serverUrl) hgFrame.src = serverUrl + '?t=' + Date.now();
         }
+      });
+    }
+
+    if (joko?.onHuangguoStream) {
+      joko.onHuangguoStream((info) => {
+        if (!info || !info.vid) return;
+        statusEl.textContent = `▶ កំពុងចាក់៖ ${info.title || info.vid} · ភាគ ${info.ep}`;
+        statusEl.style.color = '#86efac';
       });
     }
 
@@ -91,20 +112,15 @@
             ? `✨ បានបន្ថែមរឿងថ្មី +${res.addedCount} រឿង!`
             : `✅ បញ្ជីរឿងទាន់សម័យហើយ (${res.total} រឿង)`;
           statusEl.style.color = res.addedCount > 0 ? '#fde047' : '#86efac';
+          if (res.addedCount > 0 && serverUrl) hgFrame.src = serverUrl + '?t=' + Date.now();
         }
+      } catch (err) {
+        statusEl.textContent = `❌ ${err.message}`;
       } finally {
         btnSync.disabled = false;
         btnSync.textContent = orig;
       }
     });
-
-    if (joko.onHuangguoStream) {
-      joko.onHuangguoStream((info) => {
-        if (!info || !info.vid) return;
-        statusEl.textContent = `▶ កំពុងចាក់៖ ${info.title || info.vid} · ភាគ ${info.ep}`;
-        statusEl.style.color = '#86efac';
-      });
-    }
 
     btnDl.addEventListener('click', async () => {
       btnDl.disabled = true;
@@ -118,10 +134,12 @@
           statusEl.style.color = '#67e8f9';
           btnSend.style.display = 'inline-block';
         } else {
-          alert(res?.error || 'ទាញយកមិនបានជោគជ័យ');
+          statusEl.textContent = `⚠️ ${res?.error || 'សូមចុចចាក់រឿងណាមួយជាមុនសិន'}`;
+          statusEl.style.color = '#fca5a5';
         }
       } catch (err) {
-        alert(err.message || 'ទាញយកបរាជ័យ');
+        statusEl.textContent = `❌ ${err.message || 'ទាញយកបរាជ័យ'}`;
+        statusEl.style.color = '#fca5a5';
       } finally {
         btnDl.disabled = false;
         btnDl.textContent = orig;
@@ -135,9 +153,8 @@
       joko.huangguoOpenFolder();
     });
     document.getElementById('btnHgReload').addEventListener('click', () => {
-      joko.huangguoReload();
+      if (serverUrl) hgFrame.src = serverUrl + '?t=' + Date.now();
     });
   </script>
 </body>
 </html>
-

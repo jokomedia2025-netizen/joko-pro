@@ -100,6 +100,11 @@ contextBridge.exposeInMainWorld('joko', {
   huangguoOpenFolder: () => ipcRenderer.invoke('huangguo:openFolder'),
   huangguoReload: () => ipcRenderer.invoke('huangguo:reload'),
   huangguoSendToQueue: (filePath) => ipcRenderer.invoke('huangguo:sendToQueue', filePath),
+  onHuangguoInit: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('huangguo:init', handler);
+    return () => ipcRenderer.removeListener('huangguo:init', handler);
+  },
   onHuangguoStream: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('huangguo:stream', handler);
