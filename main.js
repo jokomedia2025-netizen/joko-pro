@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Readable } = require('stream');
-const { app, BrowserWindow, BaseWindow, WebContentsView, ipcMain, dialog, clipboard, shell, protocol } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, protocol } = require('electron');
 const { copyVideoAndPromptToClipboard, sanitizeFilename } = require('./src/clipboard');
 const { probeVideo, splitVideoIntoChunks, mergeVideos } = require('./src/media');
 const { runDubbingPipeline, synthesizeSingleCue, shutdownTtsWorker } = require('./src/dubbing');
@@ -9,7 +9,6 @@ const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
 const { autoTranslateCues, autoTranscribeVideo, checkAiPool, checkOllamaStatus, ensureOllamaRunning, setupOllamaOneClick } = require('./src/auto_ai');
 const { parseVipInput, downloadVipItems, cancelVipTask, loginRednote, stopRednoteWorker } = require('./src/vip/vip_service');
-const { startLocalOmniclipServer, stopLocalOmniclipServer } = require('./src/timeline/omniclip_local');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -48,13 +47,6 @@ function getMimeType(filePath) {
       return 'video/x-msvideo';
     case '.wav':
       return 'audio/wav';
-    case '.mp3':
-      return 'audio/mpeg';
-    case '.m4a':
-    case '.aac':
-      return 'audio/mp4';
-    case '.ogg':
-      return 'audio/ogg';
     case '.png':
       return 'image/png';
     case '.jpg':
@@ -704,103 +696,6 @@ function registerIpc() {
     await shell.openPath(target);
     return true;
   });
-
-  // ==================== TIMELINE STUDIO (OMNICLIP LOCAL 127.0.0.1) ====================
-  let studioWindow = null;
-  let studioBarView = null;
-  let studioWebView = null;
-  let studioLocalUrl = '';
-
-  function layoutStudioViews() {
-    if (!studioWindow || studioWindow.isDestroyed()) return;
-    const [w, h] = studioWindow.getContentSize();
-    const barH = 42;
-    if (studioBarView) studioBarView.setBounds({ x: 0, y: 0, width: w, height: barH });
-    if (studioWebView) studioWebView.setBounds({ x: 0, y: barH, width: w, height: Math.max(100, h - barH) });
-  }
-
-  ipcMain.handle('timeline:openStudio', async (_evt, payload = {}) => {
-    const omniclipDir = path.join(ROOT_DIR, 'models', 'omniclip_local');
-    studioLocalUrl = await startLocalOmniclipServer(omniclipDir);
-
-    if (studioWindow && !studioWindow.isDestroyed()) {
-      studioWindow.focus();
-      try { studioBarView?.webContents.send('timeline:init', { ...payload, localUrl: studioLocalUrl }); } catch {}
-      return true;
-    }
-
-    studioWindow = new BaseWindow({
-      width: 1440,
-      height: 880,
-      minWidth: 1080,
-      minHeight: 680,
-      backgroundColor: '#111216',
-      title: 'Joko Pro · OmniClip Local Studio',
-    });
-    studioWindow.setMenuBarVisibility(false);
-
-    studioBarView = new WebContentsView({
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-      },
-    });
-    studioWebView = new WebContentsView({
-      webPreferences: {
-        partition: 'persist:joko_studio_local',
-        contextIsolation: true,
-        nodeIntegration: false,
-      },
-    });
-
-    studioWindow.contentView.addChildView(studioBarView);
-    studioWindow.contentView.addChildView(studioWebView);
-    layoutStudioViews();
-
-    studioWindow.on('resize', layoutStudioViews);
-    studioWindow.on('closed', () => {
-      studioWindow = null;
-      studioBarView = null;
-      studioWebView = null;
-    });
-
-    studioBarView.webContents.loadFile(path.join(__dirname, 'src', 'timeline', 'studio_bar.html'));
-    studioBarView.webContents.once('did-finish-load', () => {
-      try { studioBarView.webContents.send('timeline:init', { ...payload, localUrl: studioLocalUrl }); } catch {}
-    });
-    studioWebView.webContents.loadURL(`${studioLocalUrl}#/editor`);
-    return true;
-  });
-
-  ipcMain.handle('studio:switchEngine', async () => {
-    if (studioWebView && !studioWebView.webContents.isDestroyed() && studioLocalUrl) {
-      await studioWebView.webContents.loadURL(`${studioLocalUrl}#/editor`);
-    }
-    return true;
-  });
-
-  ipcMain.handle('studio:reload', async () => {
-    if (studioWebView && !studioWebView.webContents.isDestroyed()) {
-      studioWebView.webContents.reload();
-    }
-    return true;
-  });
-
-  ipcMain.handle('studio:openFolder', async (_evt, filePath) => {
-    if (filePath && fs.existsSync(filePath)) {
-      shell.showItemInFolder(filePath);
-    } else {
-      fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-      await shell.openPath(OUTPUT_DIR);
-    }
-    return true;
-  });
-
-  ipcMain.handle('studio:copyText', async (_evt, text) => {
-    clipboard.writeText(String(text || ''));
-    return true;
-  });
 }
 
 app.whenReady().then(() => {
@@ -818,12 +713,10 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   shutdownTtsWorker();
   stopRednoteWorker();
-  stopLocalOmniclipServer();
 });
 
 app.on('window-all-closed', () => {
   shutdownTtsWorker();
   stopRednoteWorker();
-  stopLocalOmniclipServer();
   if (process.platform !== 'darwin') app.quit();
 });

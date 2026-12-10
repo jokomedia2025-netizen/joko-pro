@@ -93,15 +93,4 @@ contextBridge.exposeInMainWorld('joko', {
     if (!filePath) return '';
     return `media://local/stream?path=${encodeURIComponent(filePath)}&t=${Date.now()}`;
   },
-
-  openTimelineStudio: (payload) => ipcRenderer.invoke('timeline:openStudio', payload),
-  studioSwitchEngine: (engine) => ipcRenderer.invoke('studio:switchEngine', engine),
-  studioReload: () => ipcRenderer.invoke('studio:reload'),
-  studioOpenFolder: (filePath) => ipcRenderer.invoke('studio:openFolder', filePath),
-  studioCopyText: (text) => ipcRenderer.invoke('studio:copyText', text),
-  onTimelineInit: (cb) => {
-    const handler = (_e, data) => cb(data);
-    ipcRenderer.on('timeline:init', handler);
-    return () => ipcRenderer.removeListener('timeline:init', handler);
-  },
 });
