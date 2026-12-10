@@ -2955,6 +2955,20 @@
 
   // ================= VIP VIDEO STUDIO (HONGGUO / DOUYIN / TIKTOK) =================
   const btnVipModal = document.getElementById('btnVipModal');
+  const btnTimelineStudio = document.getElementById('btnTimelineStudio');
+  if (btnTimelineStudio && window.joko?.openTimelineStudio) {
+    btnTimelineStudio.addEventListener('click', () => {
+      const item = typeof getActiveItem === 'function' ? getActiveItem() : null;
+      const payload = item ? {
+        title: item.name || 'Joko Pro Project',
+        videoPath: item.path || '',
+        outputVideoPath: item.outputPath || item.dubbedPath || '',
+        srtCues: Array.isArray(item.cues) ? item.cues : [],
+        extraFiles: item.path && (item.outputPath || item.dubbedPath) ? [item.path] : [],
+      } : {};
+      window.joko.openTimelineStudio(payload);
+    });
+  }
   const vipModal = document.getElementById('vipModal');
   const btnCloseVipModal = document.getElementById('btnCloseVipModal');
   const vipPlatBtns = Array.from(document.querySelectorAll('.vip-plat-btn'));
