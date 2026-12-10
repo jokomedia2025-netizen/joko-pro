@@ -709,9 +709,10 @@ function registerIpc() {
         fs.mkdirSync(dlDir, { recursive: true });
         await shell.openPath(dlDir);
       },
-      onSendToQueue: (filePath) => {
-        if (mainWindow && !mainWindow.isDestroyed() && filePath) {
-          mainWindow.webContents.send('huangguo:addVideo', filePath);
+      onSendToQueue: (fileOrList) => {
+        const list = Array.isArray(fileOrList) ? fileOrList : (fileOrList ? [fileOrList] : []);
+        if (mainWindow && !mainWindow.isDestroyed() && list.length) {
+          mainWindow.webContents.send('huangguo:addVideo', list);
           mainWindow.focus();
         }
       },

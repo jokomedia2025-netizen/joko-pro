@@ -549,13 +549,40 @@ async function startHuangguoServer(baseDir, options = {}) {
         return sendJson(res, 200, { ok: true });
       }
 
+      if (pathname === '/api/download-episodes') {
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', async () => {
+          try {
+            const parsed = JSON.parse(body || '{}');
+            const vid = String(parsed.vid || lastActiveStream.vid || '').trim();
+            const title = String(parsed.title || lastActiveStream.title || `HG_${vid}`).trim();
+            const eps = Array.isArray(parsed.eps) ? parsed.eps.map((e) => parseInt(e, 10)).filter((n) => n > 0) : [];
+            if (!vid || !eps.length) {
+              return sendJson(res, 200, { ok: false, error: 'សូមជ្រើសរើសភាគជាមុនសិន!' });
+            }
+            const outDir = downloadDir || path.join(baseDir, '..', '..', 'output', 'HuangGuo_Downloads');
+            const files = [];
+            for (const epNum of eps) {
+              const filePath = await downloadEpisodeToMp4(vid, epNum, title, outDir);
+              files.push(filePath);
+            }
+            return sendJson(res, 200, { ok: true, files });
+          } catch (err) {
+            return sendJson(res, 200, { ok: false, error: err.message || 'Batch download failed' });
+          }
+        });
+        return;
+      }
+
       if (pathname === '/api/send-to-queue') {
         let body = '';
         req.on('data', (c) => { body += c; });
         req.on('end', () => {
           try {
             const parsed = JSON.parse(body || '{}');
-            if (parsed.filePath && onSendToQueue) onSendToQueue(parsed.filePath);
+            const list = Array.isArray(parsed.files) ? parsed.files : (parsed.filePath ? [parsed.filePath] : []);
+            if (list.length && onSendToQueue) onSendToQueue(list);
             sendJson(res, 200, { ok: true });
           } catch (err) {
             sendJson(res, 400, { ok: false, error: err.message });
@@ -730,6 +757,52 @@ async function syncLatestCatalog(baseDir, pagesPerCat = 2) {
   }
 
   return { ok: true, addedCount: newItems.length, total: (catalogCache || existing).length };
+}
+
+async function downloadEpisodeToMp4(vid, ep, title, outputDir) {
+  const playJson = await fetchEdgePlayback(vid, ep);
+  const data = playJson && playJson.data;
+  const streams = data && data.streams;
+  const rawUrl = streams && (streams.main || streams.hevc || streams.preview);
+  if (!rawUrl) {
+    throw new Error(`EP ${ep}: មិនមាន Stream`);
+  }
+  const cdn = data.cdn || {};
+  const reqHeaders = { Referer: 'https://huangguoai.com/', Origin: 'https://huangguoai.com' };
+  if (cdn.authKey && cdn.authValue) reqHeaders[cdn.authKey] = cdn.authValue;
+  if (cdn.app) reqHeaders['x-cdn-app'] = String(cdn.app);
+
+  fs.mkdirSync(outputDir, { recursive: true });
+  const safeTitle = String(title || `HG_${vid}`)
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .trim()
+    .slice(0, 48);
+  const epPad = String(ep || '1').padStart(3, '0');
+  const outPath = path.join(outputDir, `${safeTitle}_EP${epPad}.mp4`);
+
+  const hdrLines = Object.entries(reqHeaders)
+    .map(([k, v]) => `${k}: ${v}`)
+    .join('\r\n');
+
+  const args = ['-y'];
+  if (hdrLines) args.push('-headers', `${hdrLines}\r\n`);
+  args.push('-i', rawUrl, '-c', 'copy', '-bsf:a', 'aac_adtstoasc', outPath);
+
+  await new Promise((resolve, reject) => {
+    const proc = spawn(ffmpegPath, args, { windowsHide: true });
+    let stderr = '';
+    proc.stderr.on('data', (d) => {
+      stderr += d.toString();
+      if (stderr.length > 16000) stderr = stderr.slice(-8000);
+    });
+    proc.on('error', reject);
+    proc.on('close', (code) => {
+      if (code === 0 && fs.existsSync(outPath)) resolve(outPath);
+      else reject(new Error(`FFmpeg download failed (${code}): ${stderr.slice(-300)}`));
+    });
+  });
+
+  return outPath;
 }
 
 function downloadActiveStreamToMp4(outputDir) {

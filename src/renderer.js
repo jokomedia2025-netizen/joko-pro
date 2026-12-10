@@ -2962,10 +2962,11 @@
     });
   }
   if (window.joko?.onHuangguoAddVideo) {
-    window.joko.onHuangguoAddVideo(async (filePath) => {
-      if (filePath) {
-        await addVideoPaths([filePath]);
-        showToast('បានបញ្ចូលវីដេអូពី HuangGuo Drama ទៅក្នុង Joko Pro រួចរាល់!', 'success', 3200);
+    window.joko.onHuangguoAddVideo(async (fileOrList) => {
+      const list = Array.isArray(fileOrList) ? fileOrList : (fileOrList ? [fileOrList] : []);
+      if (list.length) {
+        await addVideoPaths(list);
+        showToast(`បានបញ្ចូល ${list.length} វីដេអូពី HuangGuo Drama ទៅក្នុង Joko Pro រួចរាល់!`, 'success', 3200);
       }
     });
   }

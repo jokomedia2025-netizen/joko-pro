@@ -15,8 +15,38 @@
     #btnCopyM3u8,
     .direct-stream-box,
     .badge-6x6,
-    .grid-toolbar-right {
+    .grid-toolbar-right,
+    .logo-sub,
+    #sidebarVidBadge {
       display: none !important;
+    }
+    .hg-multi-bar {
+      margin-top: 10px; padding: 10px; border-radius: 10px;
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.09);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .hg-multi-top {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #cbd5e1;
+    }
+    .hg-multi-top label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+    .hg-multi-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .hg-m-btn {
+      border: 1px solid rgba(255,255,255,0.14); background: #232533; color: #e2e8f0;
+      border-radius: 7px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .hg-m-btn:hover { border-color: #7c5cff; color: #fff; }
+    .hg-m-btn.primary {
+      background: linear-gradient(135deg, #f97316, #ea580c); border: none; color: #fff;
+    }
+    .hg-m-btn.send {
+      background: linear-gradient(135deg, #7c5cff, #38bdf8); border: none; color: #fff;
+    }
+    .hg-m-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .hg-multi-status { font-size: 11.5px; color: #94a3b8; }
+    .hg-ep-picked {
+      background: linear-gradient(135deg, #7c5cff, #6366f1) !important;
+      border-color: #c4b5fd !important; color: #fff !important;
+      box-shadow: 0 0 0 1px rgba(196,181,253,0.6) !important;
     }
   </style>
 </head>
@@ -207,6 +237,20 @@
           <!-- Dynamically populated EP buttons -->
         </div>
 
+        <!-- Multi-Select EP Download Controls -->
+        <div class="hg-multi-bar" id="hgMultiBar">
+          <div class="hg-multi-top">
+            <label><input type="checkbox" id="hgMultiCheck" /> រើសច្រើនភាគ (1, 2, 3...)</label>
+            <label><input type="checkbox" id="hgAllCheck" /> ទាំងអស់ (All)</label>
+            <button type="button" class="hg-m-btn" id="hgUnselectBtn" style="padding:3px 9px;">Unselect</button>
+          </div>
+          <div class="hg-multi-actions">
+            <button type="button" class="hg-m-btn primary" id="hgMultiDlBtn" disabled>⬇️ ទាញយក (0)</button>
+            <button type="button" class="hg-m-btn send" id="hgMultiSendBtn" style="display:none;">📤 បញ្ជូនទៅ Joko Pro</button>
+          </div>
+          <div class="hg-multi-status" id="hgMultiStatus">ធីក "រើសច្រើនភាគ" រួចចុច EP 1, 2, 3... ដើម្បីទាញយកព្រមគ្នា</div>
+        </div>
+
         <!-- Direct Stream / Custom Fetch & Play Bar -->
         <div class="direct-stream-box">
           <div class="direct-stream-label">
@@ -260,5 +304,139 @@
   <!-- Toast Notification -->
   <div id="toastNotice" class="toast-notice hidden"></div>
 
+  <script>
+    (() => {
+      const grid = document.getElementById('episodesGrid');
+      const chkMulti = document.getElementById('hgMultiCheck');
+      const chkAll = document.getElementById('hgAllCheck');
+      const btnUnselect = document.getElementById('hgUnselectBtn');
+      const btnDl = document.getElementById('hgMultiDlBtn');
+      const btnSend = document.getElementById('hgMultiSendBtn');
+      const statusEl = document.getElementById('hgMultiStatus');
+      const selectedEps = new Set();
+      let lastBatchFiles = [];
+      let currentVid = '';
+
+      function parseEpNum(btn) {
+        const m = (btn.textContent || '').match(/(\d+)/);
+        return m ? parseInt(m[1], 10) : 0;
+      }
+
+      function getActiveVid() {
+        const badge = document.getElementById('sidebarVidBadge')?.textContent || '';
+        const chip = document.getElementById('activeVideoIdChip')?.textContent || '';
+        const m = (badge + ' ' + chip).match(/#(\d+)/);
+        return m ? m[1] : '';
+      }
+
+      function syncUi() {
+        const btns = grid ? Array.from(grid.querySelectorAll('button')) : [];
+        btns.forEach((b) => {
+          const ep = parseEpNum(b);
+          b.classList.toggle('hg-ep-picked', selectedEps.has(ep));
+        });
+        btnDl.textContent = `⬇️ ទាញយក (${selectedEps.size})`;
+        btnDl.disabled = selectedEps.size === 0;
+        chkAll.checked = btns.length > 0 && selectedEps.size === btns.length;
+      }
+
+      if (grid) {
+        grid.addEventListener('click', (e) => {
+          const btn = e.target.closest('button');
+          if (!btn || !chkMulti.checked) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const ep = parseEpNum(btn);
+          if (!ep) return;
+          if (selectedEps.has(ep)) selectedEps.delete(ep);
+          else selectedEps.add(ep);
+          syncUi();
+        }, true);
+
+        const obs = new MutationObserver(() => {
+          const vidNow = getActiveVid();
+          if (vidNow && vidNow !== currentVid) {
+            currentVid = vidNow;
+            selectedEps.clear();
+            lastBatchFiles = [];
+            btnSend.style.display = 'none';
+          }
+          syncUi();
+        });
+        obs.observe(grid, { childList: true });
+      }
+
+      chkAll.addEventListener('change', () => {
+        const btns = grid ? Array.from(grid.querySelectorAll('button')) : [];
+        selectedEps.clear();
+        if (chkAll.checked) {
+          chkMulti.checked = true;
+          btns.forEach((b) => {
+            const ep = parseEpNum(b);
+            if (ep) selectedEps.add(ep);
+          });
+        }
+        syncUi();
+      });
+
+      btnUnselect.addEventListener('click', () => {
+        selectedEps.clear();
+        chkAll.checked = false;
+        syncUi();
+      });
+
+      btnDl.addEventListener('click', async () => {
+        const vid = getActiveVid();
+        const title = document.getElementById('sidebarDramaTitle')?.textContent?.trim() || `HG_${vid}`;
+        const eps = Array.from(selectedEps).sort((a, b) => a - b);
+        if (!vid || !eps.length) return;
+
+        btnDl.disabled = true;
+        btnSend.style.display = 'none';
+        lastBatchFiles = [];
+        const downloaded = [];
+        try {
+          for (let i = 0; i < eps.length; i++) {
+            const ep = eps[i];
+            btnDl.textContent = `⏳ ${i + 1}/${eps.length}...`;
+            statusEl.textContent = `⏳ កំពុងទាញយក EP ${ep} (${i + 1}/${eps.length})...`;
+            statusEl.style.color = '#fde047';
+            const resp = await fetch('/api/download-episodes', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ vid, title, eps: [ep] }),
+            });
+            const res = await resp.json();
+            if (res && res.ok && Array.isArray(res.files)) {
+              downloaded.push(...res.files);
+            }
+          }
+          lastBatchFiles = downloaded;
+          if (downloaded.length) {
+            statusEl.textContent = `✅ ទាញយកជោគជ័យ ${downloaded.length} ភាគ!`;
+            statusEl.style.color = '#86efac';
+            btnSend.style.display = 'inline-block';
+          } else {
+            statusEl.textContent = '⚠️ ទាញយកមិនបានជោគជ័យទេ';
+            statusEl.style.color = '#fca5a5';
+          }
+        } catch (err) {
+          statusEl.textContent = `❌ ${err.message}`;
+          statusEl.style.color = '#fca5a5';
+        } finally {
+          syncUi();
+        }
+      });
+
+      btnSend.addEventListener('click', async () => {
+        if (!lastBatchFiles.length) return;
+        await fetch('/api/send-to-queue', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ files: lastBatchFiles }),
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
