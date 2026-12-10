@@ -9,7 +9,7 @@ const { parseSrt, serializeSrt } = require('./src/srt');
 const { readUpdaterConfig, saveUpdaterRepo, checkAndApplyUpdate } = require('./src/updater');
 const { autoTranslateCues, autoTranscribeVideo, checkAiPool, checkOllamaStatus, ensureOllamaRunning, setupOllamaOneClick } = require('./src/auto_ai');
 const { parseVipInput, downloadVipItems, cancelVipTask, loginRednote, stopRednoteWorker } = require('./src/vip/vip_service');
-const { startHuangguoServer, stopHuangguoServer, downloadActiveStreamToMp4 } = require('./src/huangguo/huangguo_service');
+const { startHuangguoServer, stopHuangguoServer, downloadActiveStreamToMp4, syncLatestCatalog } = require('./src/huangguo/huangguo_service');
 
 const ROOT_DIR = __dirname;
 const DEMUCS_CHECKPOINT_DIR = path.join(ROOT_DIR, 'models', 'demucs', 'hub', 'checkpoints');
@@ -758,7 +758,27 @@ function registerIpc() {
 
     huangguoBarView.webContents.loadFile(path.join(__dirname, 'src', 'huangguo', 'huangguo_bar.html'));
     huangguoWebView.webContents.loadURL(serverUrl);
+
+    // Auto-sync latest dramas in background on open
+    syncLatestCatalog(path.join(__dirname, 'src', 'huangguo'), 2).then((res) => {
+      try { huangguoBarView?.webContents.send('huangguo:syncDone', res); } catch {}
+      if (res && res.addedCount > 0 && huangguoWebView && !huangguoWebView.webContents.isDestroyed()) {
+        huangguoWebView.webContents.reload();
+      }
+    }).catch(() => {});
     return true;
+  });
+
+  ipcMain.handle('huangguo:syncCatalog', async () => {
+    try {
+      const res = await syncLatestCatalog(path.join(__dirname, 'src', 'huangguo'), 3);
+      if (res && res.addedCount > 0 && huangguoWebView && !huangguoWebView.webContents.isDestroyed()) {
+        huangguoWebView.webContents.reload();
+      }
+      return res;
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
   });
 
   ipcMain.handle('huangguo:downloadCurrent', async () => {

@@ -95,6 +95,7 @@ contextBridge.exposeInMainWorld('joko', {
   },
 
   openHuangguoDrama: () => ipcRenderer.invoke('huangguo:open'),
+  huangguoSyncCatalog: () => ipcRenderer.invoke('huangguo:syncCatalog'),
   huangguoDownloadCurrent: () => ipcRenderer.invoke('huangguo:downloadCurrent'),
   huangguoOpenFolder: () => ipcRenderer.invoke('huangguo:openFolder'),
   huangguoReload: () => ipcRenderer.invoke('huangguo:reload'),
@@ -103,6 +104,11 @@ contextBridge.exposeInMainWorld('joko', {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('huangguo:stream', handler);
     return () => ipcRenderer.removeListener('huangguo:stream', handler);
+  },
+  onHuangguoSyncDone: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('huangguo:syncDone', handler);
+    return () => ipcRenderer.removeListener('huangguo:syncDone', handler);
   },
   onHuangguoAddVideo: (cb) => {
     const handler = (_e, filePath) => cb(filePath);

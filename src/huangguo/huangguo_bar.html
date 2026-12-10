@@ -48,10 +48,11 @@
   <div class="bar">
     <div class="left">
       <span class="brand">🍊 HuangGuo AI Drama</span>
-      <span class="badge">1,833 រឿង · 6×6</span>
+      <span class="badge" id="hgTotalBadge">1,833+ រឿង · 6×6</span>
       <span class="status" id="hgStreamStatus">ចុចលើរឿងណាមួយខាងក្រោមដើម្បីមើល ឬទាញយក MP4</span>
     </div>
     <div class="right">
+      <button class="btn" id="btnHgSync" title="ទាញរឿងថ្មីៗពី huangguoai.com">🔄 អាប់ដេតរឿងថ្មី</button>
       <button class="btn btn-dl" id="btnHgDownload">⬇️ ទាញយកភាគកំពុងមើល (MP4)</button>
       <button class="btn btn-send hidden" id="btnHgSendToJoko" style="display:none;">📤 បញ្ជូនទៅ Joko Pro</button>
       <button class="btn" id="btnHgOpenFolder">📂 បើកថត</button>
@@ -61,9 +62,41 @@
   <script>
     const joko = window.joko;
     const statusEl = document.getElementById('hgStreamStatus');
+    const badgeEl = document.getElementById('hgTotalBadge');
+    const btnSync = document.getElementById('btnHgSync');
     const btnDl = document.getElementById('btnHgDownload');
     const btnSend = document.getElementById('btnHgSendToJoko');
     let lastDownloadedMp4 = '';
+
+    if (joko.onHuangguoSyncDone) {
+      joko.onHuangguoSyncDone((res) => {
+        if (!res || !res.ok) return;
+        badgeEl.textContent = `${res.total} រឿង · 6×6`;
+        if (res.addedCount > 0) {
+          statusEl.textContent = `✨ រកឃើញរឿងថ្មី +${res.addedCount} រឿង (សរុប ${res.total})!`;
+          statusEl.style.color = '#fde047';
+        }
+      });
+    }
+
+    btnSync.addEventListener('click', async () => {
+      btnSync.disabled = true;
+      const orig = btnSync.textContent;
+      btnSync.textContent = '⏳ កំពុងឆែក...';
+      try {
+        const res = await joko.huangguoSyncCatalog();
+        if (res && res.ok) {
+          badgeEl.textContent = `${res.total} រឿង · 6×6`;
+          statusEl.textContent = res.addedCount > 0
+            ? `✨ បានបន្ថែមរឿងថ្មី +${res.addedCount} រឿង!`
+            : `✅ បញ្ជីរឿងទាន់សម័យហើយ (${res.total} រឿង)`;
+          statusEl.style.color = res.addedCount > 0 ? '#fde047' : '#86efac';
+        }
+      } finally {
+        btnSync.disabled = false;
+        btnSync.textContent = orig;
+      }
+    });
 
     if (joko.onHuangguoStream) {
       joko.onHuangguoStream((info) => {
@@ -107,3 +140,4 @@
   </script>
 </body>
 </html>
+

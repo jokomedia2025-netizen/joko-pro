@@ -555,6 +555,136 @@ function getLastActiveStream() {
   return lastActiveStream;
 }
 
+function parseCardsFromHtml(html, categoryKey) {
+  const results = [];
+  const cardParts = html.split(/<div[^>]+class="[^"]*hg-drama-card[^"]*"[^>]*>/i).slice(1);
+  for (const part of cardParts) {
+    const chunk = part.slice(0, 6000);
+    const hrefMatch = chunk.match(/href="([^"]*\/(?:detail|video)\/(\d+)[^"]*)"/i);
+    if (!hrefMatch) continue;
+    const vid = hrefMatch[2];
+
+    let poster = '';
+    const imgMatch = chunk.match(/<img[^>]+>/i);
+    if (imgMatch) {
+      const ds = imgMatch[0].match(/data-src="([^"]+)"/i);
+      const sr = imgMatch[0].match(/\bsrc="([^"]+)"/i);
+      poster = (ds && ds[1]) || (sr && sr[1]) || '';
+      if (poster.startsWith('/')) poster = `https://huangguoai.com${poster}`;
+    }
+
+    let title = '';
+    const titleMatch = chunk.match(/class="[^"]*hg-drama-card__title[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+    if (titleMatch) {
+      title = titleMatch[1].replace(/<[^>]+>/g, '').trim();
+    } else if (imgMatch) {
+      const altMatch = imgMatch[0].match(/alt="([^"]+)"/i);
+      if (altMatch) title = altMatch[1].trim();
+    }
+    if (!title) title = `Drama #${vid}`;
+
+    let desc = '';
+    const descMatch = chunk.match(/class="[^"]*hg-drama-card__desc[^"]*"[^>]*>([\s\S]*?)<\/p>/i);
+    if (descMatch) desc = descMatch[1].replace(/<[^>]+>/g, '').trim();
+
+    const tags = [];
+    const tagRegex = /class="[^"]*hg-tag[^"]*"[^>]*>([\s\S]*?)<\/a>/gi;
+    let tm;
+    while ((tm = tagRegex.exec(chunk)) !== null) {
+      const t = tm[1].replace(/<[^>]+>/g, '').trim();
+      if (t) tags.push(t);
+    }
+
+    results.push({
+      id: vid,
+      title,
+      poster,
+      desc: desc || '高清 AI 剧集，点击卡片即可自动拉取剧集列表并播放 HLS 流媒体。',
+      tags: tags.length ? tags : [categoryKey, 'HLS'],
+      category: categoryKey,
+    });
+  }
+  return results;
+}
+
+/**
+ * Crawl latest pages of huangguoai.com categories in Node.js (no Python needed)
+ * and prepend newly discovered dramas to catalogCache + categories_data.json.
+ */
+async function syncLatestCatalog(baseDir, pagesPerCat = 2) {
+  const existing = loadCatalog(baseDir);
+  const knownIds = new Set(existing.map((x) => String(x.id)));
+  const knownTitles = new Set(existing.map((x) => String(x.title).trim()));
+
+  const targets = [
+    { key: 'home', prefix: '/' },
+    { key: 'ai-duanju', prefix: '/ai-duanju/' },
+    { key: 'ai-manju', prefix: '/ai-manju/' },
+    { key: 'ai-huanlian', prefix: '/ai-huanlian/' },
+    { key: 'ai-mogai', prefix: '/ai-mogai/' },
+  ];
+
+  const urls = [];
+  for (const t of targets) {
+    for (let p = 1; p <= pagesPerCat; p++) {
+      const u = p === 1 ? `https://huangguoai.com${t.prefix}` : `https://huangguoai.com${t.prefix}${p}/`;
+      urls.push({ key: t.key, url: u });
+    }
+  }
+
+  const fetchedCards = [];
+  await Promise.all(urls.map(async ({ key, url }) => {
+    try {
+      const html = await fetchUrlText(url, 7000);
+      const cards = parseCardsFromHtml(html, key);
+      fetchedCards.push(...cards);
+    } catch {}
+  }));
+
+  const newItems = [];
+  for (const c of fetchedCards) {
+    if (!c.id || knownIds.has(c.id) || knownTitles.has(c.title)) continue;
+    knownIds.add(c.id);
+    knownTitles.add(c.title);
+    newItems.push(c);
+  }
+
+  if (newItems.length > 0) {
+    // Persist new items into categories_data.json
+    const catFile = path.join(baseDir, 'categories_data.json');
+    let catsObj = {};
+    try {
+      if (fs.existsSync(catFile)) catsObj = JSON.parse(fs.readFileSync(catFile, 'utf-8'));
+    } catch {}
+    for (const item of newItems) {
+      if (!Array.isArray(catsObj[item.category])) catsObj[item.category] = [];
+      catsObj[item.category].unshift({
+        id: item.id,
+        title: item.title,
+        poster: item.poster,
+        desc: item.desc,
+        tags: item.tags,
+      });
+    }
+    try { fs.writeFileSync(catFile, JSON.stringify(catsObj, null, 2), 'utf-8'); } catch {}
+
+    // Prepend to live catalogCache so newest dramas appear first
+    const formattedNew = newItems.map((item, idx) => ({
+      no: idx + 1,
+      id: item.id,
+      title: item.title,
+      poster: item.poster,
+      endpoint: `https://huangguoai.com/api/videos/${item.id}/play?ep=1`,
+      category: item.category,
+      desc: item.desc,
+      tags: item.tags,
+    }));
+    catalogCache = [...formattedNew, ...existing];
+  }
+
+  return { ok: true, addedCount: newItems.length, total: (catalogCache || existing).length };
+}
+
 function downloadActiveStreamToMp4(outputDir) {
   return new Promise((resolve, reject) => {
     if (!lastActiveStream.rawUrl) {
@@ -596,4 +726,6 @@ module.exports = {
   stopHuangguoServer,
   getLastActiveStream,
   downloadActiveStreamToMp4,
+  syncLatestCatalog,
 };
+
