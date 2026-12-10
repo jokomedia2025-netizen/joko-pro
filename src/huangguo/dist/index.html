@@ -17,7 +17,9 @@
     .badge-6x6,
     .grid-toolbar-right,
     .logo-sub,
-    #sidebarVidBadge {
+    #sidebarVidBadge,
+    #activeVideoIdChip,
+    .vid-chip {
       display: none !important;
     }
     .hg-multi-bar {
@@ -240,15 +242,15 @@
         <!-- Multi-Select EP Download Controls -->
         <div class="hg-multi-bar" id="hgMultiBar">
           <div class="hg-multi-top">
-            <label><input type="checkbox" id="hgMultiCheck" /> រើសច្រើនភាគ (1, 2, 3...)</label>
-            <label><input type="checkbox" id="hgAllCheck" /> ទាំងអស់ (All)</label>
+            <label><input type="checkbox" id="hgMultiCheck" /> រើសច្រើនភាគ</label>
+            <label><input type="checkbox" id="hgAllCheck" /> ទាំងអស់</label>
             <button type="button" class="hg-m-btn" id="hgUnselectBtn" style="padding:3px 9px;">Unselect</button>
           </div>
           <div class="hg-multi-actions">
-            <button type="button" class="hg-m-btn primary" id="hgMultiDlBtn" disabled>⬇️ ទាញយក (0)</button>
+            <button type="button" class="hg-m-btn primary" id="hgMultiDlBtn">⬇️ ទាញយក</button>
             <button type="button" class="hg-m-btn send" id="hgMultiSendBtn" style="display:none;">📤 បញ្ជូនទៅ Joko Pro</button>
           </div>
-          <div class="hg-multi-status" id="hgMultiStatus">ធីក "រើសច្រើនភាគ" រួចចុច EP 1, 2, 3... ដើម្បីទាញយកព្រមគ្នា</div>
+          <div class="hg-multi-status" id="hgMultiStatus">ធីក "រើសច្រើនភាគ" ដើម្បីរើសច្រើន ឬចុចទាញយកភាគកំពុងមើល</div>
         </div>
 
         <!-- Direct Stream / Custom Fetch & Play Bar -->
@@ -335,9 +337,10 @@
           const ep = parseEpNum(b);
           b.classList.toggle('hg-ep-picked', selectedEps.has(ep));
         });
-        btnDl.textContent = `⬇️ ទាញយក (${selectedEps.size})`;
-        btnDl.disabled = selectedEps.size === 0;
-        chkAll.checked = btns.length > 0 && selectedEps.size === btns.length;
+        const count = selectedEps.size;
+        btnDl.textContent = count > 0 ? `⬇️ ទាញយក (${count})` : '⬇️ ទាញយកភាគកំពុងមើល';
+        btnDl.disabled = false;
+        chkAll.checked = btns.length > 0 && count === btns.length;
       }
 
       if (grid) {
@@ -388,8 +391,20 @@
       btnDl.addEventListener('click', async () => {
         const vid = getActiveVid();
         const title = document.getElementById('sidebarDramaTitle')?.textContent?.trim() || `HG_${vid}`;
-        const eps = Array.from(selectedEps).sort((a, b) => a - b);
-        if (!vid || !eps.length) return;
+        let eps = Array.from(selectedEps).sort((a, b) => a - b);
+        if (!eps.length) {
+          // Fallback: download the currently playing episode
+          const activeEpBtn = grid?.querySelector('button.is-active, button.active') || null;
+          const activeEpText = document.getElementById('activeVideoTitle')?.textContent || '';
+          const m = activeEpText.match(/EP\s*(\d+)/i);
+          const epNum = activeEpBtn ? parseEpNum(activeEpBtn) : (m ? parseInt(m[1], 10) : 1);
+          if (epNum > 0) eps = [epNum];
+        }
+        if (!vid || !eps.length) {
+          statusEl.textContent = '⚠️ សូមចុចជ្រើសរឿងណាមួយជាមុនសិន!';
+          statusEl.style.color = '#fca5a5';
+          return;
+        }
 
         btnDl.disabled = true;
         btnSend.style.display = 'none';

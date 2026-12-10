@@ -53,8 +53,6 @@
     </div>
     <div class="right">
       <button class="btn" id="btnHgSync" title="ទាញរឿងថ្មីៗពី huangguoai.com">🔄 អាប់ដេតរឿងថ្មី</button>
-      <button class="btn btn-dl" id="btnHgDownload">⬇️ ទាញយកភាគកំពុងមើល</button>
-      <button class="btn btn-send" id="btnHgSendToJoko" style="display:none;">📤 បញ្ជូនទៅ Joko Pro</button>
       <button class="btn" id="btnHgOpenFolder">📂 បើកថត</button>
       <button class="btn" id="btnHgReload" title="ផ្ទុកឡើងវិញ">🔄</button>
     </div>
@@ -64,12 +62,9 @@
     const statusEl = document.getElementById('hgStreamStatus');
     const badgeEl = document.getElementById('hgTotalBadge');
     const btnSync = document.getElementById('btnHgSync');
-    const btnDl = document.getElementById('btnHgDownload');
-    const btnSend = document.getElementById('btnHgSendToJoko');
     const btnFolder = document.getElementById('btnHgOpenFolder');
     const btnReload = document.getElementById('btnHgReload');
     const hgFrame = document.getElementById('hgFrame');
-    let lastDownloadedMp4 = '';
     let lastStreamKey = '';
     let isBusyStatus = false;
 
@@ -129,44 +124,6 @@
         btnSync.textContent = orig;
         setTimeout(() => { isBusyStatus = false; }, 3500);
       }
-    });
-
-    btnDl.addEventListener('click', async () => {
-      btnDl.disabled = true;
-      isBusyStatus = true;
-      const orig = btnDl.textContent;
-      btnDl.textContent = '⏳ កំពុងទាញយក...';
-      statusEl.textContent = '⏳ កំពុងទាញយកវីដេអូ...';
-      statusEl.style.color = '#fde047';
-      try {
-        const resp = await fetch('/api/download-current', { method: 'POST' });
-        const res = await resp.json();
-        if (res && res.ok && res.filePath) {
-          lastDownloadedMp4 = res.filePath;
-          statusEl.textContent = `✅ ទាញយករួច៖ ${res.filePath.split(/[\\/]/).pop()}`;
-          statusEl.style.color = '#67e8f9';
-          btnSend.style.display = 'inline-block';
-        } else {
-          statusEl.textContent = `⚠️ ${res?.error || 'សូមចុចចាក់រឿងណាមួយជាមុនសិន!'}`;
-          statusEl.style.color = '#fca5a5';
-        }
-      } catch (err) {
-        statusEl.textContent = `❌ ${err.message || 'ទាញយកបរាជ័យ'}`;
-        statusEl.style.color = '#fca5a5';
-      } finally {
-        btnDl.disabled = false;
-        btnDl.textContent = orig;
-        setTimeout(() => { isBusyStatus = false; }, 4500);
-      }
-    });
-
-    btnSend.addEventListener('click', async () => {
-      if (!lastDownloadedMp4) return;
-      await fetch('/api/send-to-queue', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filePath: lastDownloadedMp4 }),
-      });
     });
 
     btnFolder.addEventListener('click', async () => {
