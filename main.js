@@ -769,13 +769,13 @@ function registerIpc() {
     studioBarView.webContents.once('did-finish-load', () => {
       try { studioBarView.webContents.send('timeline:init', { ...payload, localUrl: studioLocalUrl }); } catch {}
     });
-    studioWebView.webContents.loadURL(studioLocalUrl);
+    studioWebView.webContents.loadURL(`${studioLocalUrl}#/editor`);
     return true;
   });
 
   ipcMain.handle('studio:switchEngine', async () => {
     if (studioWebView && !studioWebView.webContents.isDestroyed() && studioLocalUrl) {
-      await studioWebView.webContents.loadURL(studioLocalUrl);
+      await studioWebView.webContents.loadURL(`${studioLocalUrl}#/editor`);
     }
     return true;
   });

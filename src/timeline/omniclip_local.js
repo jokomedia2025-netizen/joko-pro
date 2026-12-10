@@ -29,6 +29,7 @@ const MIME_MAP = {
 let serverInstance = null;
 let serverPort = 0;
 const inflightDownloads = new Map();
+const keepAliveHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 24 });
 
 function getMime(filePath) {
   const ext = path.extname(filePath).toLowerCase();
@@ -38,8 +39,13 @@ function getMime(filePath) {
 function fetchBuffer(urlStr, redirects = 0) {
   return new Promise((resolve, reject) => {
     if (redirects > 5) return reject(new Error('Too many redirects'));
-    const client = urlStr.startsWith('https://') ? https : http;
-    const req = client.get(urlStr, { timeout: 25000, headers: { 'User-Agent': 'JokoPro-Studio/1.0' } }, (res) => {
+    const isHttps = urlStr.startsWith('https://');
+    const client = isHttps ? https : http;
+    const req = client.get(urlStr, {
+      agent: isHttps ? keepAliveHttpsAgent : undefined,
+      timeout: 25000,
+      headers: { 'User-Agent': 'JokoPro-Studio/1.0' },
+    }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         const nextUrl = new URL(res.headers.location, urlStr).toString();
         res.resume();
@@ -173,3 +179,4 @@ module.exports = {
   startLocalOmniclipServer,
   stopLocalOmniclipServer,
 };
+
