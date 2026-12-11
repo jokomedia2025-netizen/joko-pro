@@ -772,13 +772,14 @@ async function downloadEpisodeToMp4(vid, ep, title, outputDir) {
   if (cdn.authKey && cdn.authValue) reqHeaders[cdn.authKey] = cdn.authValue;
   if (cdn.app) reqHeaders['x-cdn-app'] = String(cdn.app);
 
-  fs.mkdirSync(outputDir, { recursive: true });
   const safeTitle = String(title || `HG_${vid}`)
     .replace(/[\\/:*?"<>|]+/g, '_')
     .trim()
     .slice(0, 48);
+  const dramaDir = path.join(outputDir, safeTitle);
+  fs.mkdirSync(dramaDir, { recursive: true });
   const epPad = String(ep || '1').padStart(3, '0');
-  const outPath = path.join(outputDir, `${safeTitle}_EP${epPad}.mp4`);
+  const outPath = path.join(dramaDir, `${safeTitle}_EP${epPad}.mp4`);
 
   const hdrLines = Object.entries(reqHeaders)
     .map(([k, v]) => `${k}: ${v}`)
@@ -811,13 +812,14 @@ function downloadActiveStreamToMp4(outputDir) {
       reject(new Error('សូមចុចចាក់រឿងណាមួយជាមុនសិន មុននឹងចុចទាញយក MP4!'));
       return;
     }
-    fs.mkdirSync(outputDir, { recursive: true });
     const safeTitle = String(lastActiveStream.title || `HG_${lastActiveStream.vid}`)
       .replace(/[\\/:*?"<>|]+/g, '_')
       .trim()
       .slice(0, 48);
+    const dramaDir = path.join(outputDir, safeTitle);
+    fs.mkdirSync(dramaDir, { recursive: true });
     const epPad = String(lastActiveStream.ep || '1').padStart(3, '0');
-    const outPath = path.join(outputDir, `${safeTitle}_EP${epPad}.mp4`);
+    const outPath = path.join(dramaDir, `${safeTitle}_EP${epPad}.mp4`);
 
     const hdrLines = Object.entries(lastActiveStream.headers || {})
       .map(([k, v]) => `${k}: ${v}`)

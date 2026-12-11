@@ -638,9 +638,9 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
     if (!video || !video.playUrl) {
       throw new Error('មិនមាន Link វីដេអូសម្រាប់ទាញយកទេ');
     }
-    const subDir = path.join(downloadsDir, platform === 'douyin' ? 'Douyin' : 'TikTok');
-    fs.mkdirSync(subDir, { recursive: true });
     const author = sanitizeFilename(video.author?.name || video.author?.username || platform);
+    const subDir = path.join(downloadsDir, platform === 'douyin' ? 'Douyin' : 'TikTok', author);
+    fs.mkdirSync(subDir, { recursive: true });
     const title = sanitizeFilename((video.rawTitle || video.title || 'video').slice(0, 48));
     const filePath = path.join(subDir, `${author}_${video.id || Date.now()}_${title}.mp4`);
     if (onProgress) onProgress({ percent: 25, message: `កំពុងទាញយក ${platform.toUpperCase()} HD MP4...` });
@@ -661,7 +661,8 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
   }
 
   if (platform === 'rednote') {
-    const saveDir = path.join(downloadsDir, 'RedNote');
+    const rnFolder = sanitizeFilename(series?.title || series?.author || series?.id || 'RedNote_Videos');
+    const saveDir = path.join(downloadsDir, 'RedNote', rnFolder);
     fs.mkdirSync(saveDir, { recursive: true });
     const total = Math.max(1, episodes.length);
 
