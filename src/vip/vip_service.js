@@ -648,7 +648,16 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
   }
 
   if (platform === 'rednote') {
-    const rnFolder = sanitizeFilename(series?.title || series?.author || series?.id || 'RedNote_Videos');
+    const rawEpTitle = String(episodes?.[0]?.title || series?.episodes?.[0]?.title || '')
+      .replace(/#[^\s#]+/g, '')
+      .replace(/\s*(?:第\s*\d+\s*[集话期]|EP\s*\d+)\s*$/i, '')
+      .trim();
+    const rawSeriesTitle = String(series?.title || '').trim();
+    const isGenericSeries = !rawSeriesTitle || /^RedNote/i.test(rawSeriesTitle);
+    const chosenName = (rawEpTitle && rawEpTitle.length >= 2 && !/^RN_\d+$/i.test(rawEpTitle))
+      ? rawEpTitle.slice(0, 42)
+      : (!isGenericSeries ? rawSeriesTitle : (series?.author || rawSeriesTitle || 'RedNote_Videos'));
+    const rnFolder = sanitizeFilename(chosenName);
     const saveDir = path.join(downloadsDir, 'RedNote', rnFolder);
     fs.mkdirSync(saveDir, { recursive: true });
     const total = Math.max(1, episodes.length);
