@@ -409,29 +409,12 @@ async function ensurePreviewServer(tempDir) {
           const safeId = sanitizeFilename(noteId || 'rn');
           const cachedFile = path.join(previewCacheDir, `rn_${safeId}_${quality}.mp4`);
 
-          // 1. Instant serve if already cached in previewCacheDir (0ms seeking!)
+          // 1. Instant serve if already cached in previewCacheDir by exact noteId (0ms seeking!)
           if (fs.existsSync(cachedFile) && fs.statSync(cachedFile).size > 10000) {
             return serveFileWithRange(req, res, cachedFile);
           }
 
-          // 2. Also check if already downloaded in output/VIP_Downloads/RedNote
-          const dlDir = path.join(__dirname, '..', '..', 'output', 'VIP_Downloads', 'RedNote');
-          if (fs.existsSync(dlDir) && noteId) {
-            // If user already downloaded this file, previewing from disk is instant!
-            const epParam = u.searchParams.get('epNum');
-            if (epParam) {
-              const prefix = `RN_${String(epParam).padStart(3, '0')}_`;
-              const match = fs.readdirSync(dlDir).find((f) => f.startsWith(prefix) && f.endsWith('.mp4'));
-              if (match) {
-                const fullMatch = path.join(dlDir, match);
-                if (fs.statSync(fullMatch).size > 10000) {
-                  return serveFileWithRange(req, res, fullMatch);
-                }
-              }
-            }
-          }
-
-          // 3. Single-flight download into previewCacheDir so multiple <video> Range requests never hit CDN/Chrome twice
+          // 2. Single-flight download into previewCacheDir so multiple <video> Range requests never hit CDN/Chrome twice
           const dlKey = `dl_${safeId}_${quality}`;
           if (!rednoteResolveInflight.has(dlKey)) {
             const p = (async () => {
