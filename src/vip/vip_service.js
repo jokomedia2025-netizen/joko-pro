@@ -526,6 +526,10 @@ function detectPlatform(inputUrl, hint = 'auto') {
 }
 
 async function parseVipInput({ inputUrl, platform = 'auto', tempDir, onProgress }) {
+  inputUrl = String(inputUrl || '').trim();
+  if (inputUrl && !/^https?:\/\//i.test(inputUrl) && /\.(com|cn|net|tv)\b/i.test(inputUrl)) {
+    inputUrl = `https://${inputUrl}`;
+  }
   cancelVipTask();
   activeAbortController = new AbortController();
   const signal = activeAbortController.signal;
