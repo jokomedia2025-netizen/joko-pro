@@ -2999,7 +2999,7 @@
 
   const VIP_I18N = {
     km: {
-      pill: '🎬 VIP Video',
+      pill: '📥 Downloader',
       urlPh: 'បិទភ្ជាប់ Link ឬ Series ID (Hongguo / Douyin / TikTok / RedNote)...',
       fetch: '🔍 Fetch EP',
       fetching: '⏳ កំពុងទាញយក...',
@@ -3020,7 +3020,7 @@
       sending: '⏳ កំពុងបញ្ចូល...',
     },
     en: {
-      pill: '🎬 VIP Video',
+      pill: '📥 Downloader',
       urlPh: 'Paste URL or Series ID (Hongguo / Douyin / TikTok / RedNote)...',
       fetch: '🔍 Fetch EP',
       fetching: '⏳ Fetching...',
@@ -3335,21 +3335,23 @@
   function playVipDoneChime() {
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       const notes = [880, 1174.66, 1567.98];
       notes.forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'sine';
+        osc.type = 'triangle';
         osc.frequency.value = freq;
         const t0 = ctx.currentTime + i * 0.11;
         gain.gain.setValueAtTime(0.001, t0);
-        gain.gain.exponentialRampToValueAtTime(0.18, t0 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.32);
+        gain.gain.exponentialRampToValueAtTime(0.38, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.36);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(t0);
-        osc.stop(t0 + 0.34);
+        osc.stop(t0 + 0.38);
       });
+      setTimeout(() => { try { ctx.close(); } catch {} }, 1500);
     } catch {}
   }
 

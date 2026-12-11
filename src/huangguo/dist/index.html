@@ -388,6 +388,28 @@
         syncUi();
       });
 
+      function playDoneChime() {
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+          [880, 1174.66, 1567.98].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.value = freq;
+            const t0 = ctx.currentTime + i * 0.11;
+            gain.gain.setValueAtTime(0.001, t0);
+            gain.gain.exponentialRampToValueAtTime(0.38, t0 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.36);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t0);
+            osc.stop(t0 + 0.38);
+          });
+          setTimeout(() => { try { ctx.close(); } catch {} }, 1500);
+        } catch {}
+      }
+
       btnDl.addEventListener('click', async () => {
         const vid = getActiveVid();
         const title = document.getElementById('sidebarDramaTitle')?.textContent?.trim() || `HG_${vid}`;
@@ -428,6 +450,7 @@
           }
           lastBatchFiles = downloaded;
           if (downloaded.length) {
+            playDoneChime();
             statusEl.textContent = `✅ ទាញយកជោគជ័យ ${downloaded.length} ភាគ!`;
             statusEl.style.color = '#86efac';
             btnSend.style.display = 'inline-block';
