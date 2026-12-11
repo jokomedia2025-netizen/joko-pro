@@ -650,6 +650,7 @@ async function downloadVipItems({ platform, series, episodes = [], video = null,
   if (platform === 'rednote') {
     const rawEpTitle = String(episodes?.[0]?.title || series?.episodes?.[0]?.title || '')
       .replace(/#[^\s#]+/g, '')
+      .replace(/^\s*(?:EP\s*\d+|第\s*\d+\s*[集话期]|\d{1,3}\s*[-_.])\s*[:：\-]?\s*/i, '')
       .replace(/\s*(?:第\s*\d+\s*[集话期]|EP\s*\d+)\s*$/i, '')
       .trim();
     const rawSeriesTitle = String(series?.title || '').trim();
