@@ -494,6 +494,7 @@
         <button class="pill-btn pill-gender" data-action="gender" title="${escapeHtml(tFn('pillGenderTitle', 'Copy វីដេអូ + Prompt ប្រុស/ស្រី'))}">${escapeHtml(tFn('pillGender', 'ប្រុស/ស្រី'))}</button>
         <button class="pill-btn pill-summary" data-action="summary" title="${escapeHtml(tFn('pillSummaryTitle', 'Copy វីដេអូ + Prompt សម្រាយ'))}">${escapeHtml(tFn('pillSummary', 'សម្រាយ'))}</button>
         <button class="pill-btn pill-dub" data-action="dub" ${isBusy ? 'disabled' : ''} title="${escapeHtml(tFn('pillDubTitle', 'បញ្ចូល SRT ពី Clipboard ដើម្បីបញ្ចូលសម្លេង'))}">${escapeHtml(tFn('pillDub', 'បញ្ចូល'))}</button>
+        <button class="pill-btn pill-auto" data-action="auto" ${isBusy ? 'disabled' : ''} style="background:linear-gradient(135deg,rgba(16,185,129,0.22),rgba(56,189,248,0.22));border-color:rgba(16,185,129,0.5);color:#6ee7b7;" title="${escapeHtml(tFn('pillAutoTitle', '1-Click Auto Dub'))}">${escapeHtml(tFn('pillAuto', '⚡ Auto'))}</button>
         <div class="row-pct ${pctClass}" data-role="pct">${pctText}</div>
         <button class="row-play-btn ${playReady ? 'ready' : ''}" data-action="play" title="${playReady ? 'ចាក់វីដេអូ Dubbed' : 'ចាក់វីដេអូ'}">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
@@ -530,6 +531,11 @@
       row.querySelector('[data-action="dub"]').addEventListener('click', (e) => {
         e.stopPropagation();
         handleDubVideo(item);
+      });
+
+      row.querySelector('[data-action="auto"]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        handleOneClickAutoDub(item);
       });
 
       row.querySelector('[data-action="play"]').addEventListener('click', (e) => {
@@ -596,6 +602,47 @@
     item.progress = percent;
     updateRowProgressDom(id, percent);
   });
+
+  async function handleOneClickAutoDub(item) {
+    if (!item || item.status === 'processing') return;
+    mergedPreviewItem = null;
+    selectedId = item.id;
+    updateSelectedRowVisual();
+    loadVideoIntoPlayer(item);
+
+    item.status = 'processing';
+    item.progress = 2;
+    renderQueue();
+    activeAiTask = 'srt';
+    try {
+      const targetLang = (autoAiTargetLang && autoAiTargetLang.value) || 'km';
+      const res = await api.autoSrt({ videoPath: item.path, targetLang });
+      activeAiTask = null;
+      if (!res || !res.ok || !res.srtText) {
+        item.status = 'error';
+        renderQueue();
+        showToast(`${t('autoSrtFailToast')}: ${(res && res.error) || 'Error'}`, 'error', 4200);
+        return;
+      }
+      const parsed = await api.parseSrtText(res.srtText);
+      if (!Array.isArray(parsed) || !parsed.length) {
+        item.status = 'error';
+        renderQueue();
+        showToast(t('autoSrtFailToast'), 'warning', 3200);
+        return;
+      }
+      srtCues = parsed;
+      renderSrtTable();
+      // Proceed straight to dubbing without needing extra clicks!
+      item.status = 'idle';
+      await handleDubVideo(item, { source: 'table', ttsLang: targetLang });
+    } catch (err) {
+      activeAiTask = null;
+      item.status = 'error';
+      renderQueue();
+      showToast(`${t('autoSrtFailToast')}: ${err.message}`, 'error', 4200);
+    }
+  }
 
   async function handleDubVideo(item, { source = 'clipboard', ttsLang = 'km' } = {}) {
     if (item.status === 'processing') return;
