@@ -3040,6 +3040,27 @@
       send: '➕ Send to Editor (Joko Pro)',
       sending: '⏳ Sending...',
     },
+    zh: {
+      pill: '📥 Downloader',
+      urlPh: '粘贴链接或剧集 ID (红果 / 抖音 / TikTok / 小红书)...',
+      fetch: '🔍 获取剧集',
+      fetching: '⏳ 获取中...',
+      pause: '⏸ 暂停',
+      paused: '⏸ 已暂停！',
+      seriesTitle: '在上方输入链接或剧集 ID 并点击获取剧集',
+      seriesSub: '支持红果、抖音、TikTok 和小红书 (单集或主页)',
+      rangeBtn: '✓ 选择',
+      multi: '多选剧集',
+      unselect: '取消全选',
+      openFolder: '📂 打开文件夹',
+      dlBtn: '⬇️ 下载',
+      statusReady: '就绪 — 等待输入',
+      playerEmpty: '选择剧集以 9:16 预览播放',
+      prev: '⏮ 上一集',
+      next: '下一集 ⏭',
+      send: '➕ 发送到剪辑 (Joko Pro)',
+      sending: '⏳ 发送中...',
+    },
   };
 
   function getVipStrings() {
