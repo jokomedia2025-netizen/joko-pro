@@ -252,7 +252,8 @@
     playerEmpty.classList.add('hidden');
     playerTopHud.classList.remove('hidden');
     playerTitle.textContent = formatDisplayLabel(item);
-    playerTag.textContent = previewMode === 'dubbed' ? 'Dubbed' : 'ដើម';
+    const origLabel = (window.jokoI18n && window.jokoI18n.t('srcOriginal')) || 'ដើម';
+    playerTag.textContent = previewMode === 'dubbed' ? 'Dubbed' : origLabel;
     playerTag.classList.toggle('dubbed', previewMode === 'dubbed');
 
     if (hasDubbed) {
@@ -421,7 +422,7 @@
       loadVideoIntoPlayer(firstAdded);
     }
 
-    showToast(`បានបញ្ចូលវីដេអូចំនួន ${probed.length} ដោយជោគជ័យ!`, 'success', 2400);
+    showToast(t('addedVideosToast', { n: probed.length }), 'success', 2400);
   }
 
   btnAddVideos.addEventListener('click', async () => {
@@ -582,9 +583,9 @@
   async function handleCopyPrompt(item, mode) {
     try {
       await api.copyPrompt({ videoPath: item.path, mode });
-      showToast('បាន Copy វីដេអូ + Prompt.txt រួចរាល់! ចុច Ctrl+V ក្នុង Gemini / ChatGPT', 'success', 4000);
+      showToast(t('copyPromptOkToast'), 'success', 4000);
     } catch (err) {
-      showToast(`បរាជ័យក្នុងការ Copy: ${err.message}`, 'error', 4200);
+      showToast(`${t('copyFailToast')}: ${err.message}`, 'error', 4200);
     }
   }
 
@@ -610,7 +611,7 @@
       // Original top button behavior: always read from Windows Clipboard
       const clip = await api.readClipboardText();
       if (!clip || !clip.trim()) {
-        showToast('សូម Copy អត្ថបទ .srt ពី Gemini / ChatGPT ជាមុនសិន រួចចុច «បញ្ចូល»!', 'warning', 4200);
+        showToast(t('needCopySrtToast'), 'warning', 4200);
         return;
       }
       srtTextForDub = clip;
@@ -637,7 +638,7 @@
           item.status = item.dubbedPath ? 'done' : 'idle';
           item.progress = item.dubbedPath ? 100 : 0;
           renderQueue();
-          showToast('សូម Copy អត្ថបទ .srt ពី Gemini / ChatGPT ជាមុនសិន រួចចុច «បញ្ចូល»!', 'warning', 4200);
+          showToast(t('needCopySrtToast'), 'warning', 4200);
           return;
         }
         item.status = 'error';
@@ -667,7 +668,7 @@
       }
       renderQueue();
 
-      showToast(`${item.label} បញ្ចូលសម្លេងរួចរាល់ 100% (${res.cueCount} ឃ្លា)!`, 'success', 3800);
+      showToast(t('dubDoneToast', { label: formatDisplayLabel(item), n: res.cueCount }), 'success', 3800);
 
       // Auto-load finished dubbed video if this row is selected
       if (selectedId === item.id) {
@@ -855,7 +856,7 @@
     renderQueue();
     renderSrtTable();
     loadVideoIntoPlayer(null);
-    showToast('បានសម្អាតបញ្ជីវីដេអូ និងតារាង SRT រួចរាល់', 'info', 2200);
+    showToast(t('clearedListToast'), 'info', 2200);
   });
 
   // ================= RED CIRCLE 1: VIDEO EDITOR LOGIC =================
@@ -2826,6 +2827,9 @@
     renderQueue();
     const active = getActiveItem();
     if (active && playerTitle) playerTitle.textContent = formatDisplayLabel(active);
+    if (playerTag && !playerTag.classList.contains('dubbed')) {
+      playerTag.textContent = (window.jokoI18n && window.jokoI18n.t('srcOriginal')) || 'ដើម';
+    }
   });
 
   async function autoConnectOllama() {

@@ -178,6 +178,12 @@
       pillSummaryTitle: 'Copy វីដេអូ + Prompt សម្រាយ',
       pillDub: 'បញ្ចូល',
       pillDubTitle: 'បញ្ចូល SRT ពី Clipboard ដើម្បីបញ្ចូលសម្លេង',
+      copyPromptOkToast: 'បាន Copy វីដេអូ + Prompt.txt រួចរាល់! ចុច Ctrl+V ក្នុង Gemini / ChatGPT',
+      copyFailToast: 'បរាជ័យក្នុងការ Copy',
+      needCopySrtToast: 'សូម Copy អត្ថបទ .srt ពី Gemini / ChatGPT ជាមុនសិន រួចចុច «បញ្ចូល»!',
+      dubDoneToast: '{label} បញ្ចូលសម្លេងរួចរាល់ 100% ({n} ឃ្លា)!',
+      addedVideosToast: 'បានបញ្ចូលវីដេអូចំនួន {n} ដោយជោគជ័យ!',
+      clearedListToast: 'បានសម្អាតបញ្ជីវីដេអូ និងតារាង SRT រួចរាល់',
     },
     en: {
       // Titlebar & Queue
@@ -355,6 +361,12 @@
       pillSummaryTitle: 'Copy Video + Recap Prompt',
       pillDub: 'Dub',
       pillDubTitle: 'Paste SRT from Clipboard & Dub',
+      copyPromptOkToast: 'Copied Video + Prompt.txt! Press Ctrl+V in Gemini / ChatGPT',
+      copyFailToast: 'Copy failed',
+      needCopySrtToast: 'Please copy .srt text from Gemini / ChatGPT first, then click "Dub"!',
+      dubDoneToast: '{label} dubbed 100% ({n} cues)!',
+      addedVideosToast: 'Added {n} video(s) successfully!',
+      clearedListToast: 'Cleared video queue and SRT table',
     },
     zh: {
       // Titlebar & Queue
@@ -532,6 +544,12 @@
       pillSummaryTitle: '复制视频 + 剧情解说提示词',
       pillDub: '配音',
       pillDubTitle: '从剪贴板导入 SRT 并配音',
+      copyPromptOkToast: '已复制视频 + Prompt.txt！请在 Gemini / ChatGPT 中按 Ctrl+V 粘贴',
+      copyFailToast: '复制失败',
+      needCopySrtToast: '请先从 Gemini / ChatGPT 复制 .srt 字幕文本，再点击「配音」！',
+      dubDoneToast: '{label} 配音完成 100% (共 {n} 条)！',
+      addedVideosToast: '已成功添加 {n} 个视频！',
+      clearedListToast: '已清空视频列表和 SRT 字幕表',
     },
   };
 
