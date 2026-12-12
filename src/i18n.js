@@ -171,6 +171,13 @@
       autoTransBtn: '🌐 Auto Trans',
       offlineOn: 'ប្រើគ្មានអុីធឺណិត: ON',
       offlineOff: 'ប្រើគ្មានអុីធឺណិត: OFF',
+      videoPrefix: 'វីដេអូ',
+      pillGender: 'ប្រុស/ស្រី',
+      pillGenderTitle: 'Copy វីដេអូ + Prompt ប្រុស/ស្រី',
+      pillSummary: 'សម្រាយ',
+      pillSummaryTitle: 'Copy វីដេអូ + Prompt សម្រាយ',
+      pillDub: 'បញ្ចូល',
+      pillDubTitle: 'បញ្ចូល SRT ពី Clipboard ដើម្បីបញ្ចូលសម្លេង',
     },
     en: {
       // Titlebar & Queue
@@ -341,6 +348,13 @@
       autoTransBtn: '🌐 Auto Trans',
       offlineOn: 'Offline Mode: ON',
       offlineOff: 'Offline Mode: OFF',
+      videoPrefix: 'Video',
+      pillGender: 'M / F',
+      pillGenderTitle: 'Copy Video + Male/Female Prompt',
+      pillSummary: 'Recap',
+      pillSummaryTitle: 'Copy Video + Recap Prompt',
+      pillDub: 'Dub',
+      pillDubTitle: 'Paste SRT from Clipboard & Dub',
     },
     zh: {
       // Titlebar & Queue
@@ -511,6 +525,13 @@
       autoTransBtn: '🌐 自动翻译',
       offlineOn: '离线模式: 开',
       offlineOff: '离线模式: 关',
+      videoPrefix: '视频',
+      pillGender: '男/女',
+      pillGenderTitle: '复制视频 + 男女配音提示词',
+      pillSummary: '解说',
+      pillSummaryTitle: '复制视频 + 剧情解说提示词',
+      pillDub: '配音',
+      pillDubTitle: '从剪贴板导入 SRT 并配音',
     },
   };
 

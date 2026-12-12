@@ -138,6 +138,13 @@
     return ep;
   }
 
+  function formatDisplayLabel(item) {
+    if (!item) return '';
+    const prefix = (window.jokoI18n && window.jokoI18n.t('videoPrefix')) || 'វីដេអូ';
+    const base = `${prefix} ${pad2(item.episodeNum)}`;
+    return (item.chunkNum && item.chunkNum > 0) ? `${base}(${pad2(item.chunkNum)})` : base;
+  }
+
   function sortVideosNaturally() {
     videos.sort((a, b) => {
       if (a.episodeNum !== b.episodeNum) return a.episodeNum - b.episodeNum;
@@ -244,7 +251,7 @@
 
     playerEmpty.classList.add('hidden');
     playerTopHud.classList.remove('hidden');
-    playerTitle.textContent = item.label;
+    playerTitle.textContent = formatDisplayLabel(item);
     playerTag.textContent = previewMode === 'dubbed' ? 'Dubbed' : 'ដើម';
     playerTag.classList.toggle('dubbed', previewMode === 'dubbed');
 
@@ -477,14 +484,15 @@
       const playReady = item.status === 'done' && Boolean(item.dubbedPath);
       const isBusy = item.status === 'processing';
 
+      const tFn = (k, fallback) => (window.jokoI18n && window.jokoI18n.t(k)) || fallback;
       row.innerHTML = `
         <div class="row-info" title="${escapeHtml(item.fileName)}">
-          <div class="row-title">${escapeHtml(item.label)}</div>
+          <div class="row-title">${escapeHtml(formatDisplayLabel(item))}</div>
           <div class="row-sub">${formatTime(item.durationSec)}</div>
         </div>
-        <button class="pill-btn pill-gender" data-action="gender" title="Copy វីដេអូ + Prompt ប្រុស/ស្រី">ប្រុស/ស្រី</button>
-        <button class="pill-btn pill-summary" data-action="summary" title="Copy វីដេអូ + Prompt សម្រាយ">សម្រាយ</button>
-        <button class="pill-btn pill-dub" data-action="dub" ${isBusy ? 'disabled' : ''} title="បញ្ចូល SRT ពី Clipboard ដើម្បីបញ្ចូលសម្លេង">បញ្ចូល</button>
+        <button class="pill-btn pill-gender" data-action="gender" title="${escapeHtml(tFn('pillGenderTitle', 'Copy វីដេអូ + Prompt ប្រុស/ស្រី'))}">${escapeHtml(tFn('pillGender', 'ប្រុស/ស្រី'))}</button>
+        <button class="pill-btn pill-summary" data-action="summary" title="${escapeHtml(tFn('pillSummaryTitle', 'Copy វីដេអូ + Prompt សម្រាយ'))}">${escapeHtml(tFn('pillSummary', 'សម្រាយ'))}</button>
+        <button class="pill-btn pill-dub" data-action="dub" ${isBusy ? 'disabled' : ''} title="${escapeHtml(tFn('pillDubTitle', 'បញ្ចូល SRT ពី Clipboard ដើម្បីបញ្ចូលសម្លេង'))}">${escapeHtml(tFn('pillDub', 'បញ្ចូល'))}</button>
         <div class="row-pct ${pctClass}" data-role="pct">${pctText}</div>
         <button class="row-play-btn ${playReady ? 'ready' : ''}" data-action="play" title="${playReady ? 'ចាក់វីដេអូ Dubbed' : 'ចាក់វីដេអូ'}">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
@@ -2813,7 +2821,12 @@
       ollamaPillText.textContent = on ? 'ប្រើគ្មានអុីធឺណិត: ON' : 'ប្រើគ្មានអុីធឺណិត: OFF';
     }
   }
-  window.addEventListener('joko:langchange', updateOllamaPill);
+  window.addEventListener('joko:langchange', () => {
+    updateOllamaPill();
+    renderQueue();
+    const active = getActiveItem();
+    if (active && playerTitle) playerTitle.textContent = formatDisplayLabel(active);
+  });
 
   async function autoConnectOllama() {
     if (ollamaConnBadge) {
