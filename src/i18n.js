@@ -184,8 +184,6 @@
       dubDoneToast: '{label} បញ្ចូលសម្លេងរួចរាល់ 100% ({n} ឃ្លា)!',
       addedVideosToast: 'បានបញ្ចូលវីដេអូចំនួន {n} ដោយជោគជ័យ!',
       clearedListToast: 'បានសម្អាតបញ្ជីវីដេអូ និងតារាង SRT រួចរាល់',
-      pillAuto: '⚡ Auto',
-      pillAutoTitle: 'មើលវីដេអូ+ស្ដាប់សំឡេង → បកប្រែ → បញ្ចូលសំឡេង ១ ចុច',
     },
     en: {
       // Titlebar & Queue
@@ -369,8 +367,6 @@
       dubDoneToast: '{label} dubbed 100% ({n} cues)!',
       addedVideosToast: 'Added {n} video(s) successfully!',
       clearedListToast: 'Cleared video queue and SRT table',
-      pillAuto: '⚡ Auto',
-      pillAutoTitle: 'Watch Video + Listen Audio → Translate → Dub in 1 Click',
     },
     zh: {
       // Titlebar & Queue
@@ -554,8 +550,6 @@
       dubDoneToast: '{label} 配音完成 100% (共 {n} 条)！',
       addedVideosToast: '已成功添加 {n} 个视频！',
       clearedListToast: '已清空视频列表和 SRT 字幕表',
-      pillAuto: '⚡ 一键配音',
-      pillAutoTitle: '看视频+听声音 → 识别男女翻译 → 自动配音 (一键完成)',
     },
   };
 

@@ -55,88 +55,16 @@ function pickRandomKey(raw) {
   return keys[Math.floor(Math.random() * keys.length)];
 }
 
-async function compressProxyVideoForVision(videoPath, outMp4) {
-  await new Promise((resolve, reject) => {
-    const proc = spawn(ffmpegPath, [
-      '-y', '-i', videoPath,
-      '-vf', 'scale=480:-2,fps=6',
-      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '31',
-      '-c:a', 'aac', '-b:a', '64k', '-ac', '1',
-      '-movflags', '+faststart',
-      outMp4,
-    ], { windowsHide: true });
-    let stderr = '';
-    proc.stderr.on('data', (d) => { stderr += d.toString(); });
-    proc.on('error', reject);
-    proc.on('close', (code) => {
-      if (code === 0 && fs.existsSync(outMp4)) resolve();
-      else reject(new Error(`FFmpeg proxy failed (${code}): ${stderr.slice(-200)}`));
-    });
-  });
-}
-
-async function uploadGeminiVideoFile(apiKey, mp4Path) {
-  const key = String(apiKey || '').trim();
-  const fileBuf = fs.readFileSync(mp4Path);
-  const startRes = await fetch(`https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(key)}`, {
-    method: 'POST',
-    headers: {
-      'X-Goog-Upload-Protocol': 'resumable',
-      'X-Goog-Upload-Command': 'start',
-      'X-Goog-Upload-Header-Content-Length': String(fileBuf.length),
-      'X-Goog-Upload-Header-Content-Type': 'video/mp4',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ file: { display_name: path.basename(mp4Path) } }),
-  });
-  if (!startRes.ok) throw new Error(`Gemini upload start HTTP ${startRes.status}`);
-  const uploadUrl = startRes.headers.get('x-goog-upload-url');
-  if (!uploadUrl) throw new Error('Missing Gemini upload URL');
-
-  const upRes = await fetch(uploadUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Length': String(fileBuf.length),
-      'X-Goog-Upload-Offset': '0',
-      'X-Goog-Upload-Command': 'upload, finalize',
-    },
-    body: fileBuf,
-  });
-  if (!upRes.ok) throw new Error(`Gemini upload finalize HTTP ${upRes.status}`);
-  const upJson = await upRes.json();
-  const fileInfo = upJson.file || upJson;
-  const fileName = fileInfo.name;
-  let state = fileInfo.state || 'PROCESSING';
-  let fileUri = fileInfo.uri || '';
-
-  const deadline = Date.now() + 60000;
-  while (state === 'PROCESSING' && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 1500));
-    const pollRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(key)}`);
-    if (pollRes.ok) {
-      const pJson = await pollRes.json();
-      state = pJson.state || state;
-      if (pJson.uri) fileUri = pJson.uri;
-    }
-  }
-  if (state === 'FAILED' || !fileUri) {
-    throw new Error(`Gemini file processing failed (${state})`);
-  }
-  return { fileUri, fileName };
-}
-
-async function callGemini({ apiKey, model = 'auto', systemPrompt, userPrompt, audioBase64 = null, videoFileUri = null }) {
+async function callGemini({ apiKey, model = 'auto', systemPrompt, userPrompt, audioBase64 = null }) {
   const key = String(apiKey || '').trim();
   if (!key) throw new Error('MISSING_API_KEY');
-  const models = model && model !== 'auto' ? [model] : ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+  const models = model && model !== 'auto' ? [model] : ['gemini-2.5-flash', 'gemini-2.0-flash'];
   let lastErr = null;
   for (const mdl of models) {
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${encodeURIComponent(key)}`;
       const parts = [{ text: `${systemPrompt}\n\n${userPrompt}` }];
-      if (videoFileUri) {
-        parts.push({ file_data: { mime_type: 'video/mp4', file_uri: videoFileUri } });
-      } else if (audioBase64) {
+      if (audioBase64) {
         parts.push({ inline_data: { mime_type: 'audio/mp3', data: audioBase64 } });
       }
       const res = await httpsRequestJson(url, {
@@ -146,7 +74,7 @@ async function callGemini({ apiKey, model = 'auto', systemPrompt, userPrompt, au
           contents: [{ parts }],
           generationConfig: { temperature: 0.25 },
         },
-        timeoutMs: 180000,
+        timeoutMs: 120000,
       });
       const txt = res?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (txt) return txt.trim();
@@ -979,47 +907,25 @@ async function autoTranscribeVideo({ videoPath, tempDir, settings = {}, apiKey =
         return res;
       }
 
-      if (onProgress) onProgress({ percent: 25, stage: 'transcribe' });
-      const gemKey = gKey || activeKey;
+      if (onProgress) onProgress({ percent: 35, stage: 'transcribe' });
+      const audioBase64 = fs.readFileSync(mp3Path).toString('base64');
       const langHint =
         targetLang === 'km'
-          ? 'Watch the video visuals (faces, lip movements, on-screen subtitles) AND listen to the audio carefully. Translate all spoken dialogue into natural spoken Khmer (Cambodian) matching drama tone, and prefix EVERY line with the exact speaker role tag: [ប្រុស], [ស្រី], [ក្មេងប្រុស], [ក្មេងស្រី], [ប្រុសចាស់], [ស្រីចាស់], [តួរងប្រុស], or [តួរងស្រី].'
+          ? 'Translate all spoken dialogue directly into natural spoken Khmer (Cambodian) and include speaker gender tag like (ប្រុស) or (ស្រី) at the start of each line if clear.'
           : targetLang === 'zh'
-            ? 'Watch the video visuals AND listen to the audio. Transcribe or translate all spoken dialogue accurately into Simplified Chinese with speaker tags.'
-            : 'Watch the video visuals AND listen to the audio. Transcribe/translate all spoken dialogue accurately into English and prefix each line with (Male) or (Female).';
-      const sysPrompt = 'You are an expert multimodal drama subtitle & dubbing director. Output ONLY valid raw SRT subtitle format.';
+            ? 'Transcribe or translate all spoken dialogue accurately into Simplified Chinese.'
+            : 'Transcribe all spoken dialogue accurately into English and include speaker gender tag like (Male) or (Female) at the start of each line if clear.';
+      const sysPrompt = 'You are an expert video subtitle & dubbing transcriber. Output ONLY valid raw SRT subtitle format.';
       const userPrompt =
-        `Analyze both the video frames and audio track, and output valid SRT subtitles with accurate HH:MM:SS,mmm --> HH:MM:SS,mmm timestamps.\n` +
+        `Listen to this audio and output valid SRT subtitles with accurate HH:MM:SS,mmm --> HH:MM:SS,mmm timestamps.\n` +
         `${langHint}\nOutput ONLY raw SRT content without markdown code fences.`;
-
-      let videoFileUri = null;
-      let uploadedFileName = '';
-      const proxyMp4 = path.join(tempDir, `vision_${Date.now()}.mp4`);
-      try {
-        await compressProxyVideoForVision(videoPath, proxyMp4);
-        if (onProgress) onProgress({ percent: 42, stage: 'transcribe' });
-        const up = await uploadGeminiVideoFile(gemKey, proxyMp4);
-        videoFileUri = up.fileUri;
-        uploadedFileName = up.fileName;
-      } catch {
-        // Fallback to audio-only if video proxy/upload fails
-      } finally {
-        try { fs.rmSync(proxyMp4, { force: true }); } catch {}
-      }
-
-      if (onProgress) onProgress({ percent: 60, stage: 'transcribe' });
-      const audioBase64 = videoFileUri ? null : fs.readFileSync(mp3Path).toString('base64');
       const raw = await callGemini({
-        apiKey: gemKey,
+        apiKey: gKey || activeKey,
         model: effSettings?.geminiModel || 'auto',
         systemPrompt: sysPrompt,
         userPrompt,
         audioBase64,
-        videoFileUri,
       });
-      if (uploadedFileName) {
-        fetch(`https://generativelanguage.googleapis.com/v1beta/${uploadedFileName}?key=${encodeURIComponent(gemKey)}`, { method: 'DELETE' }).catch(() => {});
-      }
       if (onProgress) onProgress({ percent: 100, stage: 'done' });
       return stripCodeFences(raw);
     } catch (cloudErr) {
