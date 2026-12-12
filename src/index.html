@@ -36,7 +36,7 @@
       </div>
 
       <div class="titlebar-controls">
-        <button class="vip-pill" id="btnHuangguoDrama" style="border-color:rgba(249,115,22,0.5);background:rgba(249,115,22,0.14);color:#fdba74;" title="បើកកម្មវិធី HuangGuo AI Drama (1,833 រឿង)">
+        <button class="vip-pill" id="btnHuangguoDrama" data-i18n="huangguoPill" style="border-color:rgba(249,115,22,0.5);background:rgba(249,115,22,0.14);color:#fdba74;" title="បើកកម្មវិធី HuangGuo AI Drama (1,833 រឿង)">
           🍊 HuangGuo
         </button>
         <button class="vip-pill" id="btnVipModal" title="ទាញយកវីដេអូ Hongguo / Douyin / TikTok / RedNote">
@@ -47,7 +47,7 @@
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.9;"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
           <span id="ollamaPillText">ប្រើគ្មានអុីធឺណិត: OFF</span>
         </button>
-        <button class="ai-core-pill" id="btnAiCore" title="AI Core Observatory">🛸 AI Core</button>
+        <button class="ai-core-pill" id="btnAiCore" data-i18n="aiCorePill" title="AI Core Observatory">🛸 AI Core</button>
         <div class="lang-switch" id="langSwitch" title="Switch Language / ប្តូរភាសា / 切换语言">
           <button class="lang-btn active" data-lang="km">ខ្មែរ</button>
           <button class="lang-btn" data-lang="en">EN</button>
@@ -186,7 +186,7 @@
 
                 <div class="ed-toggle-row">
                   <button class="ed-toggle-chip" id="btnEdFlip">
-                    <span>⇄ Flip</span>
+                    <span data-i18n="flipLabel">⇄ Flip</span>
                     <span class="ed-chip-badge" id="badgeEdFlip">OFF</span>
                   </button>
                   <button class="ed-toggle-chip" id="btnEdCrop">
@@ -468,8 +468,8 @@
                 <option value="zh">🇨🇳 中文</option>
                 <option value="en">🇺🇸 English</option>
               </select>
-              <button class="srt-btn srt-btn-cyan" id="btnAutoSrt" data-i18n-title="autoSrtTitle" title="ដកស្រង់អក្សរពីវីដេអូដោយស្វ័យប្រវត្តិ">✨ Auto SRT</button>
-              <button class="srt-btn srt-btn-indigo" id="btnAutoTranslate" data-i18n-title="autoTranslateTitle" title="បកប្រែតារាង SRT ដោយស្វ័យប្រវត្តិក្នុងកម្មវិធី">🌐 Auto Trans</button>
+              <button class="srt-btn srt-btn-cyan" id="btnAutoSrt" data-i18n-title="autoSrtTitle" data-i18n="autoSrtBtn" title="ដកស្រង់អក្សរពីវីដេអូដោយស្វ័យប្រវត្តិ">✨ Auto SRT</button>
+              <button class="srt-btn srt-btn-indigo" id="btnAutoTranslate" data-i18n-title="autoTranslateTitle" data-i18n="autoTransBtn" title="បកប្រែតារាង SRT ដោយស្វ័យប្រវត្តិក្នុងកម្មវិធី">🌐 Auto Trans</button>
               <button class="srt-btn srt-btn-dark" id="btnAiSettings" data-i18n-title="aiSettingsTitle" title="កំណត់ API Key">⚙️</button>
             </div>
           </div>

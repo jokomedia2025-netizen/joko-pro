@@ -164,6 +164,13 @@
       role_sub_female: '👩 តួរងស្រី',
       cueRegenTitle: 'បំលែងសំឡេងឃ្លានេះឡើងវិញ',
       cuePlayTitle: 'ស្តាប់សំឡេងឃ្លានេះ',
+      huangguoPill: '🍊 HuangGuo',
+      aiCorePill: '🛸 AI Core',
+      flipLabel: '⇄ Flip',
+      autoSrtBtn: '✨ Auto SRT',
+      autoTransBtn: '🌐 Auto Trans',
+      offlineOn: 'ប្រើគ្មានអុីធឺណិត: ON',
+      offlineOff: 'ប្រើគ្មានអុីធឺណិត: OFF',
     },
     en: {
       // Titlebar & Queue
@@ -327,6 +334,13 @@
       role_sub_female: '👩 Sub Female',
       cueRegenTitle: 'Regenerate audio for this cue',
       cuePlayTitle: 'Play audio for this cue',
+      huangguoPill: '🍊 HuangGuo',
+      aiCorePill: '🛸 AI Core',
+      flipLabel: '⇄ Flip',
+      autoSrtBtn: '✨ Auto SRT',
+      autoTransBtn: '🌐 Auto Trans',
+      offlineOn: 'Offline Mode: ON',
+      offlineOff: 'Offline Mode: OFF',
     },
     zh: {
       // Titlebar & Queue
@@ -490,6 +504,13 @@
       role_sub_female: '👩 女配角',
       cueRegenTitle: '重新生成该句配音',
       cuePlayTitle: '试听该句配音',
+      huangguoPill: '🍊 黄果短剧',
+      aiCorePill: '🛸 AI 核心',
+      flipLabel: '⇄ 水平翻转',
+      autoSrtBtn: '✨ 自动字幕',
+      autoTransBtn: '🌐 自动翻译',
+      offlineOn: '离线模式: 开',
+      offlineOff: '离线模式: 关',
     },
   };
 

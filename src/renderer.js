@@ -2807,8 +2807,13 @@
     if (!btnOllamaPill || !ollamaPillText) return;
     const on = Boolean(appSettings.ollamaEnabled);
     btnOllamaPill.classList.toggle('active', on);
-    ollamaPillText.textContent = on ? 'ប្រើគ្មានអុីធឺណិត: ON' : 'ប្រើគ្មានអុីធឺណិត: OFF';
+    if (window.jokoI18n) {
+      ollamaPillText.textContent = window.jokoI18n.t(on ? 'offlineOn' : 'offlineOff');
+    } else {
+      ollamaPillText.textContent = on ? 'ប្រើគ្មានអុីធឺណិត: ON' : 'ប្រើគ្មានអុីធឺណិត: OFF';
+    }
   }
+  window.addEventListener('joko:langchange', updateOllamaPill);
 
   async function autoConnectOllama() {
     if (ollamaConnBadge) {
@@ -3041,7 +3046,7 @@
       sending: '⏳ Sending...',
     },
     zh: {
-      pill: '📥 Downloader',
+      pill: '📥 下载器',
       urlPh: '粘贴链接或剧集 ID (红果 / 抖音 / TikTok / 小红书)...',
       fetch: '🔍 获取剧集',
       fetching: '⏳ 获取中...',
